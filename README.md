@@ -5,7 +5,6 @@ This project focuses on creating an autonomous robot capable of navigating and s
 The robot uses sensors to detect its surroundings and applies algorithms to determine efficient paths to the finish.  
 The system combines wall-following, line-following, and path optimization techniques to complete the challenge arena.
 
-
 # Team Details
 **Group Number:** 3
 
