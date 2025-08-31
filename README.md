@@ -1,13 +1,18 @@
 # Maze-Solver-Robot
 
 # Project Overview
-This project focuses on creating an autonomous robot designed to navigate through a maze. The robot will use sensors to detect its surroundings and employ algorithms to determine the most efficient path to the finish. The goal is to build a robot that can autonomously explore, map, and solve a maze without human intervention.
+This project focuses on creating an autonomous robot capable of navigating and solving a maze without human intervention.  
+The robot uses sensors to detect its surroundings and applies algorithms to determine efficient paths to the finish.  
+The system combines wall-following, line-following, and path optimization techniques to complete the challenge arena.
 
 # Team Details
 **Group Number:** 3
 
-*** Index Number ***     *** Member Name ***     
-    210452A               Pathirana S.M.V 
-    210699K               Wickramaarachchi W.C.A
-    210512J               Ramanayake R.P.G.K     
-    210065N               Bandara M.M.P.S.S      
+## Group Members
+
+| Index Number | Member Name              |
+|--------------|--------------------------|
+| 210452A      | Pathirana S.M.V          |
+| 210699K      | Wickramaarachchi W.C.A   |
+| 210512J      | Ramanayake R.P.G.K       |
+| 210065N      | Bandara M.M.P.S.S        |
