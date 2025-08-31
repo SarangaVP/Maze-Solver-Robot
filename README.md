@@ -11,6 +11,6 @@ The system combines wall-following, line-following, and path optimization techni
 
 *** Index Number      Member Name ***     
 *** 210452A           Pathirana S.M.V *** 
-*** 210699K               Wickramaarachchi W.C.A ***
-*** 210512J               Ramanayake R.P.G.K ***    
-*** 210065N               Bandara M.M.P.S.S ***     
+*** 210699K           Wickramaarachchi W.C.A ***
+*** 210512J           Ramanayake R.P.G.K ***    
+*** 210065N           Bandara M.M.P.S.S ***     
