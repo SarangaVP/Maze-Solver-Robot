@@ -6,10 +6,8 @@ This project focuses on creating an autonomous robot designed to navigate throug
 # Team Details
 **Group Number:** 3
 
-| Index Number | Member Name
-|
-|--------------|------------------------|
-|210452A       | Pathirana S.M.V        |
-|210699K       | Wickramaarachchi W.C.A |
-|210512J       | Ramanayake R.P.G.K     |
-|210065N       | Bandara M.M.P.S.S      |
+*** Index Number ***     *** Member Name ***     
+    210452A               Pathirana S.M.V 
+    210699K               Wickramaarachchi W.C.A
+    210512J               Ramanayake R.P.G.K     
+    210065N               Bandara M.M.P.S.S      
