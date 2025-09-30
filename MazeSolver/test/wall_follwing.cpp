@@ -8,7 +8,7 @@
 #define US_RIGHT_TRIG_PIN   44
 #define US_RIGHT_ECHO_PIN   45
 
-// PWM pins for motors
+// PWM pins
 const uint8_t L_RPWM = 5;   // left forward
 const uint8_t L_LPWM = 6;   // left reverse
 const uint8_t R_RPWM = 9;   // right forward
@@ -19,19 +19,164 @@ const uint8_t L_EN = 7;     // both boards' L_EN lines
 const uint8_t R_EN = 8;     // both boards' R_EN lines
 
 // Tuning
-const int   BASE_PWM       = 120;
-const int   BASE_PWM_MIN   = 90;
-const float KP             = 8.0f;
-const int   MAX_STEER_PWM  = 90;
-const float TARGET_LEFT_CM = 15.0f;
-const float FRONT_STOP_CM  = 18.0f;
-const float FRONT_SLOW_CM  = 28.0f;
-const uint16_t LOOP_DT_MS  = 30;
+const int   BASE_PWM         = 120;   // nominal forward speed
+const int   BASE_PWM_MIN     = 90;    // min speed when slowing
+const float KP_SIDE          = 8.0f;  // gain when following single wall
+const float KP_CENTER        = 6.5f;  // gain when centering (dR - dL)
+const int   MAX_STEER_PWM    = 90;    // steering clamp
+const float TARGET_LEFT_CM   = 15.0f; // desired gap when left-only
+const float TARGET_RIGHT_CM  = 15.0f; // desired gap when right-only
+const float FRONT_STOP_CM    = 18.0f; // pivot if closer than this
+const float FRONT_SLOW_CM    = 28.0f; // start slowing before stop
+const float WALL_PRESENT_CM  = 45.0f; // consider a wall "present" if < this
+const uint16_t LOOP_DT_MS    = 30;    // ~33 Hz control loop
+
+// For debug printing (set to 1 to enable)
+#define DEBUG 0
+
+// Motor helpers
+void motorInit(){
+  pinMode(L_RPWM, OUTPUT); pinMode(L_LPWM, OUTPUT);
+  pinMode(R_RPWM, OUTPUT); pinMode(R_LPWM, OUTPUT);
+  pinMode(L_EN, OUTPUT);   pinMode(R_EN, OUTPUT);
+  digitalWrite(L_EN, HIGH);  // enable drivers
+  digitalWrite(R_EN, HIGH);
+}
+
+inline void driveLeftMotor(int pwm){
+  pwm = constrain(pwm, -255, 255);
+  if (pwm >= 0){ analogWrite(L_RPWM, pwm); analogWrite(L_LPWM, 0); }
+  else         { analogWrite(L_RPWM, 0);   analogWrite(L_LPWM, -pwm); }
+}
+
+inline void driveRightMotor(int pwm){
+  pwm = constrain(pwm, -255, 255);
+  if (pwm >= 0){ analogWrite(R_RPWM, pwm); analogWrite(R_LPWM, 0); }
+  else         { analogWrite(R_RPWM, 0);   analogWrite(R_LPWM, -pwm); }
+}
+
+inline void motorDrive(int leftPWM, int rightPWM){
+  driveLeftMotor(leftPWM);
+  driveRightMotor(rightPWM);
+}
+
+inline void motorStop(){ motorDrive(0,0); }
+
+// Ultrasonic helpers
+float usPulseCM(uint8_t trig, uint8_t echo){
+  digitalWrite(trig, LOW); delayMicroseconds(2);
+  digitalWrite(trig, HIGH); delayMicroseconds(10);
+  digitalWrite(trig, LOW);
+  unsigned long dur = pulseIn(echo, HIGH, 30000UL);
+  if (dur == 0) return 400.0f;
+  return dur / 58.2f;
+}
+
+// median-of-3 for quick deglitching
+float usReadCM(uint8_t trig, uint8_t echo){
+  float a = usPulseCM(trig, echo);
+  float b = usPulseCM(trig, echo);
+  float c = usPulseCM(trig, echo);
+  if ((a <= b && b <= c) || (c <= b && b <= a)) return b;
+  if ((b <= a && a <= c) || (c <= a && a <= b)) return a;
+  return c;
+}
+
+// Behavior 
+enum FollowMode { MODE_CENTER, MODE_LEFT, MODE_RIGHT };
+
+FollowMode decideMode(float dL, float dR){
+  bool leftPresent  = dL < WALL_PRESENT_CM;
+  bool rightPresent = dR < WALL_PRESENT_CM;
+  if (leftPresent && rightPresent) return MODE_CENTER;
+  if (leftPresent)  return MODE_LEFT;
+  if (rightPresent) return MODE_RIGHT;
+  // no walls detected: keep last known mode
+  return MODE_CENTER;
+}
+
+void wallFollowStep(){
+  float dF = usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
+  float dL = usReadCM(US_LEFT_TRIG_PIN,  US_LEFT_ECHO_PIN);
+  float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+
+  // Front avoidance: pivot toward freer side
+  if (dF < FRONT_STOP_CM){
+    bool turnLeft = (dL > dR);
+    if (turnLeft) motorDrive(-110, 110); else motorDrive(110, -110);
+    delay(320);
+    motorDrive(110, 110);
+    delay(150);
+    return;
+  }
+
+  // Speed taper if approaching a front wall
+  int base = BASE_PWM;
+  if (dF < FRONT_SLOW_CM){
+    int reduce = (int)((FRONT_SLOW_CM - dF) * 3.0f);
+    base = max(BASE_PWM_MIN, BASE_PWM - reduce);
+  }
+
+  // Choose mode and compute steering
+  static FollowMode lastMode = MODE_CENTER;
+  FollowMode mode = decideMode(dL, dR);
+  bool leftPresent  = dL < WALL_PRESENT_CM;
+  bool rightPresent = dR < WALL_PRESENT_CM;
+  if (!leftPresent && !rightPresent) mode = lastMode;  // hysteresis when both vanish
+  lastMode = mode;
+
+  int steer = 0;
+  if (mode == MODE_CENTER && leftPresent && rightPresent){
+    // Keep centered: drive dR - dL -> 0
+    float err = (dR - dL);
+    steer = (int)(KP_CENTER * err);
+  } else if (mode == MODE_LEFT && leftPresent){
+    float err = (TARGET_LEFT_CM - dL);     // too far from left => steer left
+    steer = (int)(KP_SIDE * err);
+  } else if (mode == MODE_RIGHT && rightPresent){
+    float err = (dR - TARGET_RIGHT_CM);    // too far from right => steer right
+    steer = (int)(KP_SIDE * err);
+  } else {
+    steer = 0; // glide straight if nothing reliable
+  }
+
+  steer = constrain(steer, -MAX_STEER_PWM, MAX_STEER_PWM);
+  int leftPWM  = base - steer;
+  int rightPWM = base + steer;
+
+  #if DEBUG
+    static uint32_t t0=0;
+    if (millis()-t0>150){
+      t0=millis();
+      Serial.print("dL=");Serial.print(dL,1);
+      Serial.print(" dF=");Serial.print(dF,1);
+      Serial.print(" dR=");Serial.print(dR,1);
+      Serial.print(" mode=");Serial.print((int)mode);
+      Serial.print(" base=");Serial.print(base);
+      Serial.print(" steer=");Serial.println(steer);
+    }
+  #endif
+
+  motorDrive(leftPWM, rightPWM);
+}
 
 void setup(){
-  
+  motorInit();
+
+  pinMode(US_FRONT_TRIG_PIN, OUTPUT); pinMode(US_FRONT_ECHO_PIN, INPUT);
+  pinMode(US_LEFT_TRIG_PIN,  OUTPUT); pinMode(US_LEFT_ECHO_PIN,  INPUT);
+  pinMode(US_RIGHT_TRIG_PIN, OUTPUT); pinMode(US_RIGHT_ECHO_PIN, INPUT);
+
+  pinMode(LED_BUILTIN, OUTPUT);
+  for (int i=0;i<2;i++){ digitalWrite(LED_BUILTIN, HIGH); delay(120);
+                         digitalWrite(LED_BUILTIN, LOW);  delay(120); }
+
+  #if DEBUG
+    Serial.begin(115200);
+  #endif
 }
 
 void loop(){
-  
+  wallFollowStep();
+  delay(LOOP_DT_MS);
 }
