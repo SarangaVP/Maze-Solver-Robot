@@ -21,14 +21,14 @@ const uint8_t R_EN = 8;     // both boards' R_EN lines
 // Tuning
 const int   BASE_PWM         = 80;   // nominal forward speed
 const int   BASE_PWM_MIN     = 60;    // min speed when slowing
-const float KP_SIDE          = 8.0f;  // gain when following single wall
-const float KP_CENTER        = 6.5f;  // gain when centering (dR - dL)
+const float KP_SIDE          = 7.0f;  // gain when following single wall
+const float KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;    // steering clamp
-const float TARGET_LEFT_CM   = 15.0f; // desired gap when left-only
-const float TARGET_RIGHT_CM  = 15.0f; // desired gap when right-only
-const float FRONT_STOP_CM    = 18.0f; // pivot if closer than this
-const float FRONT_SLOW_CM    = 28.0f; // start slowing before stop
-const float WALL_PRESENT_CM  = 45.0f; // consider a wall "present" if < this
+const float TARGET_LEFT_CM   = 10.0f; // desired gap when left-only
+const float TARGET_RIGHT_CM  = 10.0f; // desired gap when right-only
+const float FRONT_STOP_CM    = 14.0f; // pivot if closer than this
+const float FRONT_SLOW_CM    = 22.0f; // start slowing before stop
+const float WALL_PRESENT_CM  = 32.0f; // consider a wall "present" if < this
 const uint16_t LOOP_DT_MS    = 30;    // ~33 Hz control loop
 
 // For debug printing (set to 1 to enable)
