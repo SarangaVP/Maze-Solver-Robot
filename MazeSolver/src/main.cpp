@@ -129,14 +129,13 @@ void wallFollowStep(){
 
   int steer = 0;
   if (mode == MODE_CENTER && leftPresent && rightPresent){
-    // Keep centered: drive dR - dL -> 0
-    float err = (dR - dL);
+    float err = (dL - dR);
     steer = (int)(KP_CENTER * err);
   } else if (mode == MODE_LEFT && leftPresent){
-    float err = (TARGET_LEFT_CM - dL);     // too far from left => steer left
+    float err = (dL - TARGET_LEFT_CM);    // too far from left => steer left
     steer = (int)(KP_SIDE * err);
   } else if (mode == MODE_RIGHT && rightPresent){
-    float err = (dR - TARGET_RIGHT_CM);    // too far from right => steer right
+    float err = (TARGET_RIGHT_CM - dR);    // too far from right => steer right
     steer = (int)(KP_SIDE * err);
   } else {
     steer = 0; // glide straight if nothing reliable
