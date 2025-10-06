@@ -19,20 +19,20 @@ const uint8_t L_EN = 7;     // both boards' L_EN lines
 const uint8_t R_EN = 8;     // both boards' R_EN lines
 
 // Tuning
-const int   BASE_PWM         = 80;   // nominal forward speed
-const int   BASE_PWM_MIN     = 60;    // min speed when slowing
+const int   BASE_PWM         = 70;   // nominal forward speed
+const int   BASE_PWM_MIN     = 55;    // min speed when slowing
 const float KP_SIDE          = 7.0f;  // gain when following single wall
 const float KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;    // steering clamp
-const float TARGET_LEFT_CM   = 10.0f; // desired gap when left-only
-const float TARGET_RIGHT_CM  = 10.0f; // desired gap when right-only
-const float FRONT_STOP_CM    = 14.0f; // pivot if closer than this
-const float FRONT_SLOW_CM    = 22.0f; // start slowing before stop
-const float WALL_PRESENT_CM  = 32.0f; // consider a wall "present" if < this
+const float TARGET_LEFT_CM   = 4.5f; // desired gap when left-only
+const float TARGET_RIGHT_CM  = 4.5f; // desired gap when right-only
+const float FRONT_STOP_CM    = 10.0f; // pivot if closer than this
+const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
+const float WALL_PRESENT_CM  = 12.0f; // consider a wall "present" if < this
 const uint16_t LOOP_DT_MS    = 30;    // ~33 Hz control loop
 
 // For debug printing (set to 1 to enable)
-#define DEBUG 1
+#define DEBUG 0
 
 // Motor helpers
 void motorInit(){
@@ -155,7 +155,7 @@ void wallFollowStep(){
       Serial.print(" mode=");Serial.print((int)mode);
       Serial.print(" base=");Serial.print(base);
       Serial.print(" steer=");Serial.println(steer);
-      delay(500);
+      // delay(500);
     }
   #endif
 
