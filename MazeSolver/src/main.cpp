@@ -3,8 +3,8 @@
 // Ultrasonic pins
 #define US_FRONT_TRIG_PIN   46
 #define US_FRONT_ECHO_PIN   47
-#define US_LEFT_TRIG_PIN    42
-#define US_LEFT_ECHO_PIN    43
+#define US_LEFT_TRIG_PIN    32
+#define US_LEFT_ECHO_PIN    33
 #define US_RIGHT_TRIG_PIN   44
 #define US_RIGHT_ECHO_PIN   45
 
@@ -24,8 +24,8 @@ const int   BASE_PWM_MIN     = 55;    // min speed when slowing
 const float KP_SIDE          = 7.0f;  // gain when following single wall
 const float KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;    // steering clamp
-const float TARGET_LEFT_CM   = 4.5f; // desired gap when left-only
-const float TARGET_RIGHT_CM  = 4.5f; // desired gap when right-only
+const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only
+const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-only
 const float FRONT_STOP_CM    = 10.0f; // pivot if closer than this
 const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
 const float WALL_PRESENT_CM  = 12.0f; // consider a wall "present" if < this
@@ -105,8 +105,8 @@ void wallFollowStep(){
   // Front avoidance: pivot toward freer side
   if (dF < FRONT_STOP_CM){
     bool turnLeft = (dL > dR);
-    if (turnLeft) motorDrive(-80, 80); else motorDrive(80, -80);  //110 before
-    delay(320);
+    if (turnLeft) motorDrive(-70, 90); else motorDrive(90, -70);  //110 before
+    delay(450);
     motorDrive(80, 80);
     delay(150);
     return;
@@ -155,7 +155,7 @@ void wallFollowStep(){
       Serial.print(" mode=");Serial.print((int)mode);
       Serial.print(" base=");Serial.print(base);
       Serial.print(" steer=");Serial.println(steer);
-      // delay(500);
+      delay(500);
     }
   #endif
 
