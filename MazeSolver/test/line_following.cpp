@@ -214,25 +214,10 @@ void setup() {
 }
 
 void loop() {
-  // TESTING: Disable all stopping conditions for smooth continuous motion
-  /*
-  if (checkIntersection()) {
-    Serial.println("Intersection detected!");
-    digitalWrite(LED_BUILTIN, HIGH);
-    motorDrive(30, 30);  // Slow forward motion through intersection
-    delay(100);          // Brief pause only
-    digitalWrite(LED_BUILTIN, LOW);
-  } else if (checkEndOfLine()) {
-    Serial.println("End of line detected!");
-    motorStop();
-    delay(200);  // Shorter delay
-  } else {
-  */
-    // Normal line following ONLY
+  
+   
     lineFollowPD();
-  /*
-  }
-  */
+  
   
   delay(10); // Faster control loop for smoother response (was 100)
 }
