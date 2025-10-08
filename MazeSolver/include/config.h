@@ -11,8 +11,8 @@
 */
 
 // ---------- Ultrasonic (TRIG=OUTPUT, ECHO=INPUT) ----------
-#define US_FRONT_TRIG_PIN   40
-#define US_FRONT_ECHO_PIN   41
+#define US_FRONT_TRIG_PIN   46
+#define US_FRONT_ECHO_PIN   47
 #define US_LEFT_TRIG_PIN    42
 #define US_LEFT_ECHO_PIN    43
 #define US_RIGHT_TRIG_PIN   44
