@@ -20,14 +20,14 @@
 
 // ---------- IR Sensor Array ----------
 #define IR_LED_ENABLE_PIN   30   // drive HIGH to turn IR emitters on
-#define IR_D1_PIN           22
-#define IR_D2_PIN           23
-#define IR_D3_PIN           24
-#define IR_D4_PIN           25
-#define IR_D5_PIN           26
-#define IR_D6_PIN           27
-#define IR_D7_PIN           28
-#define IR_D8_PIN           29
+#define IR_D1_PIN           29
+#define IR_D2_PIN           28
+#define IR_D3_PIN           27
+#define IR_D4_PIN           26
+#define IR_D5_PIN           25
+#define IR_D6_PIN           24
+#define IR_D7_PIN           23
+#define IR_D8_PIN           22
 
 static const uint8_t IR_SENSOR_PINS[8] = {
   IR_D1_PIN, IR_D2_PIN, IR_D3_PIN, IR_D4_PIN,
