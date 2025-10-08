@@ -1,36 +1,45 @@
 
 #include <Arduino.h>
 
-// Pin setup (change as needed)
-const uint8_t TRIG = 7;
-const uint8_t ECHO = 6;
+int sensorPins[8] = {22, 23, 24, 25, 26, 27, 28, 29};  // D0–D7 → Mega pins 22–29
+int sensorValues[8];
 
-// Ultrasonic helper
-float usPulseCM(uint8_t trig, uint8_t echo) {
-  digitalWrite(trig, LOW); 
-  delayMicroseconds(2);
-  digitalWrite(trig, HIGH); 
-  delayMicroseconds(10);
-  digitalWrite(trig, LOW);
-
-  unsigned long dur = pulseIn(echo, HIGH, 30000UL); // timeout around 30ms
-  if (dur == 0) return 400.0f; // max range
-  return dur / 58.2f;          // µs -> cm
-}
+const int irPin = A0;  // Connect IR analog output pin here
 
 void setup() {
-  pinMode(TRIG, OUTPUT);
-  pinMode(ECHO, INPUT);
-  digitalWrite(TRIG, LOW);
+  Serial.begin(9600);
 
-  Serial.begin(115200);
-  while (!Serial) { /* wait for USB serial */ }
+  // Configure digital pins as input
+  for (int i = 0; i < 8; i++) {
+    pinMode(sensorPins[i], INPUT);
+  }
 }
 
 void loop() {
-  float cm = usPulseCM(TRIG, ECHO);
-  Serial.print("Dist: ");
-  Serial.print(cm, 1);
-  Serial.println(" cm");
+  // Read all digital sensors
+  for (int i = 0; i < 8; i++) {
+    sensorValues[i] = digitalRead(sensorPins[i]);
+  }
+
+  // Read analog IR pin
+  int irValue = analogRead(irPin);
+  int scaledIR = map(irValue, 0, 1023, 0, 1000);  // scale to 0–1000
+
+  // Print values
+  Serial.print("Digital (D0-D7): ");
+  for (int i = 0; i < 8; i++) {
+    Serial.print(sensorValues[i]);
+    Serial.print(" ");
+  }
+
+  Serial.print(" | Analog IR: ");
+  Serial.print(irValue);
+  Serial.print(" (~");
+  Serial.print(scaledIR);
+  Serial.print(")");
+
+  Serial.println();
+
   delay(200);
 }
+
