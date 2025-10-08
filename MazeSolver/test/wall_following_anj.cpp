@@ -35,7 +35,8 @@ const float FRONT_SLOW_CM    = 25.0f;
 const float WALL_PRESENT_CM  = 12.0f;
 const uint16_t LOOP_DT_MS    = 30;
 
-#define DEBUG 0
+// ================= Debug Mode =================
+#define DEBUG 1   // set 0 for silent operation, 1 to print encoder + distances
 
 // ================= Encoder Variables =================
 volatile long leftEncoderCount = 0;
@@ -112,7 +113,12 @@ void wallFollowStep() {
   float dF = usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
   float dL = usReadCM(US_LEFT_TRIG_PIN,  US_LEFT_ECHO_PIN);
   float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
-  Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
+
+#if DEBUG
+  Serial.print("dL="); Serial.print(dL, 1);
+  Serial.print(" dF="); Serial.print(dF, 1);
+  Serial.print(" dR="); Serial.println(dR, 1);
+#endif
 
   // Avoid front wall
   if (dF < FRONT_STOP_CM) {
@@ -182,20 +188,24 @@ void setup() {
     digitalWrite(LED_BUILTIN, LOW);  delay(120);
   }
 
+#if DEBUG
   Serial.begin(9600);
+  Serial.println("Debug mode enabled");
+#endif
 }
 
 // ================= Loop =================
 void loop() {
   wallFollowStep();
 
-  // Periodically print encoder counts (non-blocking)
+#if DEBUG
   static unsigned long lastPrint = 0;
   if (millis() - lastPrint > 500) {
     lastPrint = millis();
     Serial.print("Left Enc: ");  Serial.print(leftEncoderCount);
     Serial.print(" | Right Enc: "); Serial.println(rightEncoderCount);
   }
+#endif
 
   delay(LOOP_DT_MS);
 }
