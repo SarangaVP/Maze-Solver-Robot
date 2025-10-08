@@ -1,8 +1,8 @@
 #include <Arduino.h>
 
 // Ultrasonic pins
-#define US_FRONT_TRIG_PIN   40
-#define US_FRONT_ECHO_PIN   41
+#define US_FRONT_TRIG_PIN   46
+#define US_FRONT_ECHO_PIN   47
 #define US_LEFT_TRIG_PIN    42
 #define US_LEFT_ECHO_PIN    43
 #define US_RIGHT_TRIG_PIN   44
@@ -19,17 +19,17 @@ const uint8_t L_EN = 7;     // both boards' L_EN lines
 const uint8_t R_EN = 8;     // both boards' R_EN lines
 
 // Tuning
-const int   BASE_PWM         = 120;   // nominal forward speed
-const int   BASE_PWM_MIN     = 90;    // min speed when slowing
-const float KP_SIDE          = 8.0f;  // gain when following single wall
-const float KP_CENTER        = 6.5f;  // gain when centering (dR - dL)
-const int   MAX_STEER_PWM    = 90;    // steering clamp
-const float TARGET_LEFT_CM   = 15.0f; // desired gap when left-only
-const float TARGET_RIGHT_CM  = 15.0f; // desired gap when right-only
-const float FRONT_STOP_CM    = 18.0f; // pivot if closer than this
-const float FRONT_SLOW_CM    = 28.0f; // start slowing before stop
-const float WALL_PRESENT_CM  = 45.0f; // consider a wall "present" if < this
-const uint16_t LOOP_DT_MS    = 30;    // ~33 Hz control loop
+const int   BASE_PWM         = 70;   // nominal forward speed
+const int   BASE_PWM_MIN     = 55;    // min speed when slowing
+const float KP_SIDE          = 7.0f;  // gain when following single wall
+const float KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
+const int   MAX_STEER_PWM    = 50;    // steering clamp
+const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only
+const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-only
+const float FRONT_STOP_CM    = 7.0f; // pivot if closer than this
+const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
+const float WALL_PRESENT_CM  = 12.0f; // consider a wall "present" if < this
+const uint16_t LOOP_DT_MS    = 30;
 
 // For debug printing (set to 1 to enable)
 #define DEBUG 0
@@ -72,14 +72,9 @@ float usPulseCM(uint8_t trig, uint8_t echo){
   return dur / 58.2f;
 }
 
-// median-of-3 for quick deglitching
+// Get ultrasonic readings
 float usReadCM(uint8_t trig, uint8_t echo){
-  float a = usPulseCM(trig, echo);
-  float b = usPulseCM(trig, echo);
-  float c = usPulseCM(trig, echo);
-  if ((a <= b && b <= c) || (c <= b && b <= a)) return b;
-  if ((b <= a && a <= c) || (c <= a && a <= b)) return a;
-  return c;
+  return usPulseCM(trig, echo); 
 }
 
 // Behavior 
@@ -99,14 +94,15 @@ void wallFollowStep(){
   float dF = usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
   float dL = usReadCM(US_LEFT_TRIG_PIN,  US_LEFT_ECHO_PIN);
   float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+  Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
 
   // Front avoidance: pivot toward freer side
   if (dF < FRONT_STOP_CM){
     bool turnLeft = (dL > dR);
-    if (turnLeft) motorDrive(-110, 110); else motorDrive(110, -110);
-    delay(320);
-    motorDrive(110, 110);
-    delay(150);
+    if (turnLeft) motorDrive(-80, 80); else motorDrive(80, -80);
+    delay(480);
+    motorDrive(80, 80);
+    delay(100);
     return;
   }
 
@@ -127,14 +123,13 @@ void wallFollowStep(){
 
   int steer = 0;
   if (mode == MODE_CENTER && leftPresent && rightPresent){
-    // Keep centered: drive dR - dL -> 0
-    float err = (dR - dL);
+    float err = (dL - dR);
     steer = (int)(KP_CENTER * err);
   } else if (mode == MODE_LEFT && leftPresent){
-    float err = (TARGET_LEFT_CM - dL);     // too far from left => steer left
+    float err = (dL - TARGET_LEFT_CM);    // too far from left => steer left
     steer = (int)(KP_SIDE * err);
   } else if (mode == MODE_RIGHT && rightPresent){
-    float err = (dR - TARGET_RIGHT_CM);    // too far from right => steer right
+    float err = (TARGET_RIGHT_CM - dR);    // too far from right => steer right
     steer = (int)(KP_SIDE * err);
   } else {
     steer = 0; // glide straight if nothing reliable
@@ -154,6 +149,7 @@ void wallFollowStep(){
       Serial.print(" mode=");Serial.print((int)mode);
       Serial.print(" base=");Serial.print(base);
       Serial.print(" steer=");Serial.println(steer);
+      delay(500);
     }
   #endif
 
@@ -172,7 +168,7 @@ void setup(){
                          digitalWrite(LED_BUILTIN, LOW);  delay(120); }
 
   #if DEBUG
-    Serial.begin(115200);
+    Serial.begin(9600);
   #endif
 }
 
