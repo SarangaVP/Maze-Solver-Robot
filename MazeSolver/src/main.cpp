@@ -26,10 +26,10 @@ const float KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;    // steering clamp
 const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only
 const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-only
-const float FRONT_STOP_CM    = 10.0f; // pivot if closer than this
+const float FRONT_STOP_CM    = 7.0f; // pivot if closer than this
 const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
 const float WALL_PRESENT_CM  = 12.0f; // consider a wall "present" if < this
-const uint16_t LOOP_DT_MS    = 30;    // ~33 Hz control loop
+const uint16_t LOOP_DT_MS    = 30;
 
 // For debug printing (set to 1 to enable)
 #define DEBUG 0
@@ -72,14 +72,8 @@ float usPulseCM(uint8_t trig, uint8_t echo){
   return dur / 58.2f;
 }
 
-// median-of-3 for quick deglitching
+// Get ultrasonic readings
 float usReadCM(uint8_t trig, uint8_t echo){
-  // float a = usPulseCM(trig, echo);
-  // float b = usPulseCM(trig, echo);
-  // float c = usPulseCM(trig, echo);
-  // if ((a <= b && b <= c) || (c <= b && b <= a)) return b;
-  // if ((b <= a && a <= c) || (c <= a && a <= b)) return a;
-  // return c;
   return usPulseCM(trig, echo); 
 }
 
@@ -105,10 +99,10 @@ void wallFollowStep(){
   // Front avoidance: pivot toward freer side
   if (dF < FRONT_STOP_CM){
     bool turnLeft = (dL > dR);
-    if (turnLeft) motorDrive(-70, 90); else motorDrive(90, -70);  //110 before
-    delay(450);
+    if (turnLeft) motorDrive(-80, 80); else motorDrive(80, -80);
+    delay(480);
     motorDrive(80, 80);
-    delay(150);
+    delay(100);
     return;
   }
 
