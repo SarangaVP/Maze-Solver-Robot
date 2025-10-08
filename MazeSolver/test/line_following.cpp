@@ -10,9 +10,9 @@ const uint8_t L_EN = 7;     // left enable
 const uint8_t R_EN = 8;     // right enable
 
 // Line following parameters - ULTRA SMOOTH TUNING
-const int BASE_SPEED = 55;         // Slower for more control
-const float KP = 4.5;              // Adjusted for higher speed (was 3.0)
-const float KD = 3.0;              // Adjusted for higher speed (was 2.0)
+const int BASE_SPEED = 65;         // Slower for more control
+const float KP = 5.5;              // Adjusted for higher speed (was 3.0)
+const float KD = 4.0;              // Adjusted for higher speed (was 2.0)
 const int MAX_SPEED = 70;          // Lower max speed for smoother motion
 const int MIN_SPEED = 15;          // Lower minimum motor speed
 // Variables for PID control
