@@ -1,5 +1,7 @@
 #include <Arduino.h>
 #include "../include/config.h"
+#include "../include/modes.h"
+
 
 // Motor pins (from main.cpp)
 const uint8_t L_RPWM = 5;   // left forward
@@ -108,7 +110,7 @@ int calculateLinePosition(uint8_t sensorData) {
 }
 
 // PD controller for line following
-void lineFollowPD() {
+void line_following_step() {
   uint8_t sensorData = readIRSensors();
   int position = calculateLinePosition(sensorData);
   
@@ -191,7 +193,7 @@ bool checkEndOfLine() {
   }
 }
 
-void setup() {
+void line_following_setup() {
   Serial.begin(115200);  // Faster serial for better debugging
   Serial.println("Line Following Test Starting...");
   
@@ -213,11 +215,11 @@ void setup() {
   Serial.println("Starting line following...");
 }
 
-void loop() {
+/*void loop() {
   
    
     lineFollowPD();
   
   
   delay(10); // Faster control loop for smoother response (was 100)
-}
+}*/
