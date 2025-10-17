@@ -30,6 +30,11 @@ const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-only
 const float FRONT_STOP_CM    = 7.0f; // pivot if closer than this
 const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
 const float WALL_PRESENT_CM  = 12.0f; // consider a wall "present" if < this
+const int   BACKUP_PWM        = -70;   // reverse speed
+const uint16_t BACKUP_MS      = 220;   // reverse time
+const uint16_t PIVOT_MS       = 420;   // spin time after backup
+const uint16_t NUDGE_MS       = 120;   // forward settle after pivot
+const int   PIVOT_PWM         = 80;    // pivot speed (±)
 const uint16_t LOOP_DT_MS    = 30;
 
 // For debug printing (set to 1 to enable)
@@ -98,12 +103,34 @@ void wall_following_step(){
   Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
 
   // Front avoidance: pivot toward freer side
+  // if (dF < FRONT_STOP_CM){
+  //   bool turnLeft = (dL > dR);
+  //   if (turnLeft) MotorDrive(-80, 80); else MotorDrive(80, -80);
+  //   delay(480);
+  //   MotorDrive(80, 80);
+  //   delay(100);
+  //   return;
+  // }
   if (dF < FRONT_STOP_CM){
-    bool turnLeft = (dL > dR);
-    if (turnLeft) MotorDrive(-80, 80); else MotorDrive(80, -80);
-    delay(480);
+    bool leftPresent  = (dL < WALL_PRESENT_CM);
+    bool rightPresent = (dR < WALL_PRESENT_CM);
+
+    if (leftPresent && rightPresent) {
+      // DEAD-END: back up to create space
+      MotorDrive(BACKUP_PWM, BACKUP_PWM);
+      delay(BACKUP_MS);
+    }
+
+    // Now pivot toward the freer side (larger distance)
+    bool turnLeft = (dL > dR); // if right side more open, this will be false -> pivot right
+    int l = turnLeft ? -PIVOT_PWM :  PIVOT_PWM;
+    int r = turnLeft ?  PIVOT_PWM : -PIVOT_PWM;
+    MotorDrive(l, r);
+    delay(PIVOT_MS);
+
+    // Small forward nudge to “lock” into the corridor
     MotorDrive(80, 80);
-    delay(100);
+    delay(NUDGE_MS);
     return;
   }
 
