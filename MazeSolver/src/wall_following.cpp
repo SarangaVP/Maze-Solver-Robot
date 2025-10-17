@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../include/modes.h"
 
 // Ultrasonic pins
 #define US_FRONT_TRIG_PIN   46
@@ -35,7 +36,7 @@ const uint16_t LOOP_DT_MS    = 30;
 #define DEBUG 0
 
 // Motor helpers
-void motorInit(){
+void MotorInit(){
   pinMode(L_RPWM, OUTPUT); pinMode(L_LPWM, OUTPUT);
   pinMode(R_RPWM, OUTPUT); pinMode(R_LPWM, OUTPUT);
   pinMode(L_EN, OUTPUT);   pinMode(R_EN, OUTPUT);
@@ -43,24 +44,24 @@ void motorInit(){
   digitalWrite(R_EN, HIGH);
 }
 
-inline void driveLeftMotor(int pwm){
+inline void DriveLeftMotor(int pwm){
   pwm = constrain(pwm, -255, 255);
   if (pwm >= 0){ analogWrite(L_RPWM, pwm); analogWrite(L_LPWM, 0); }
   else         { analogWrite(L_RPWM, 0);   analogWrite(L_LPWM, -pwm); }
 }
 
-inline void driveRightMotor(int pwm){
+inline void DriveRightMotor(int pwm){
   pwm = constrain(pwm, -255, 255);
   if (pwm >= 0){ analogWrite(R_RPWM, pwm); analogWrite(R_LPWM, 0); }
   else         { analogWrite(R_RPWM, 0);   analogWrite(R_LPWM, -pwm); }
 }
 
-inline void motorDrive(int leftPWM, int rightPWM){
-  driveLeftMotor(leftPWM);
-  driveRightMotor(rightPWM);
+inline void MotorDrive(int leftPWM, int rightPWM){
+  DriveLeftMotor(leftPWM);
+  DriveRightMotor(rightPWM);
 }
 
-inline void motorStop(){ motorDrive(0,0); }
+inline void MotorStop(){ MotorDrive(0,0); }
 
 // Ultrasonic helpers
 float usPulseCM(uint8_t trig, uint8_t echo){
@@ -90,7 +91,7 @@ FollowMode decideMode(float dL, float dR){
   return MODE_CENTER;
 }
 
-void wallFollowStep(){
+void wall_following_step(){
   float dF = usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
   float dL = usReadCM(US_LEFT_TRIG_PIN,  US_LEFT_ECHO_PIN);
   float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
@@ -99,9 +100,9 @@ void wallFollowStep(){
   // Front avoidance: pivot toward freer side
   if (dF < FRONT_STOP_CM){
     bool turnLeft = (dL > dR);
-    if (turnLeft) motorDrive(-80, 80); else motorDrive(80, -80);
+    if (turnLeft) MotorDrive(-80, 80); else MotorDrive(80, -80);
     delay(480);
-    motorDrive(80, 80);
+    MotorDrive(80, 80);
     delay(100);
     return;
   }
@@ -153,11 +154,11 @@ void wallFollowStep(){
     }
   #endif
 
-  motorDrive(leftPWM, rightPWM);
+  MotorDrive(leftPWM, rightPWM);
 }
 
-void setup(){
-  motorInit();
+void wall_following_setup(){
+  MotorInit();
 
   pinMode(US_FRONT_TRIG_PIN, OUTPUT); pinMode(US_FRONT_ECHO_PIN, INPUT);
   pinMode(US_LEFT_TRIG_PIN,  OUTPUT); pinMode(US_LEFT_ECHO_PIN,  INPUT);
@@ -172,7 +173,7 @@ void setup(){
   #endif
 }
 
-void loop(){
+/*void loop(){
   wallFollowStep();
   delay(LOOP_DT_MS);
-}
+}*/
