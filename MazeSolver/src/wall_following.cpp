@@ -54,6 +54,10 @@ const uint16_t BACKUP_MS      = 220;   // reverse time
 const uint16_t PIVOT_MS       = 420;   // spin time after backup
 const uint16_t NUDGE_MS       = 120;   // forward settle after pivot
 const int   PIVOT_PWM         = 80;    // pivot speed (±)
+
+const bool HAND_RULE_RIGHT = true; // Hand rule: set true for RIGHT-hand rule, false for LEFT-hand rule
+const float OPEN_CHECK_CM = WALL_PRESENT_CM;
+
 const uint16_t LOOP_DT_MS    = 30;
 
 // For debug printing (set to 1 to enable)
@@ -147,28 +151,66 @@ void wall_following_step(){
   //   delay(100);
   //   return;
   // }
-  if (dF < FRONT_STOP_CM){
-    bool leftPresent  = (dL < WALL_PRESENT_CM);
-    bool rightPresent = (dR < WALL_PRESENT_CM);
 
-    if (leftPresent && rightPresent) {
-      // DEAD-END: back up to create space
+  // if (dF < FRONT_STOP_CM){
+  //   bool leftPresent  = (dL < WALL_PRESENT_CM);
+  //   bool rightPresent = (dR < WALL_PRESENT_CM);
+
+  //   if (leftPresent && rightPresent) {
+  //     // DEAD-END: back up to create space
+  //     MotorDrive(BACKUP_PWM, BACKUP_PWM);
+  //     delay(BACKUP_MS);
+  //   }
+
+  //   // Now pivot toward the freer side (larger distance)
+  //   bool turnLeft = (dL > dR); // if right side more open, this will be false -> pivot right
+  //   int l = turnLeft ? -PIVOT_PWM :  PIVOT_PWM;
+  //   int r = turnLeft ?  PIVOT_PWM : -PIVOT_PWM;
+  //   MotorDrive(l, r);
+  //   delay(PIVOT_MS);
+
+  //   // Small forward nudge to “lock” into the corridor
+  //   MotorDrive(80, 80);
+  //   delay(NUDGE_MS);
+  //   return;
+  // }
+
+  if (dF < FRONT_STOP_CM){
+    // Decide turn purely by hand rule & openings (no arcs)
+    bool rightOpen = (dR >= OPEN_CHECK_CM);
+    bool leftOpen  = (dL >= OPEN_CHECK_CM);
+
+    // DEAD-END: nothing open → back up to create space (you already had this)
+    if (!rightOpen && !leftOpen) {
       MotorDrive(BACKUP_PWM, BACKUP_PWM);
       delay(BACKUP_MS);
+      // After backup, still use the hand rule for the pivot direction.
     }
 
-    // Now pivot toward the freer side (larger distance)
-    bool turnLeft = (dL > dR); // if right side more open, this will be false -> pivot right
-    int l = turnLeft ? -PIVOT_PWM :  PIVOT_PWM;
-    int r = turnLeft ?  PIVOT_PWM : -PIVOT_PWM;
+    // Choose pivot direction deterministically:
+    bool pivotLeft;
+    if (HAND_RULE_RIGHT) {
+      // Right-hand rule: prefer RIGHT if open, else LEFT
+      pivotLeft = !rightOpen && leftOpen;   // turn left only if left is the only option
+    } else {
+      // Left-hand rule: prefer LEFT if open, else RIGHT
+      pivotLeft = leftOpen || !rightOpen;   // turn left unless only right is open
+    }
+
+    // If both sides were open (T-junction), the above picks the rule side consistently.
+    // If both sides were blocked (true dead-end), we pick the rule side after backup.
+
+    int l =  pivotLeft ? -PIVOT_PWM :  PIVOT_PWM;
+    int r =  pivotLeft ?  PIVOT_PWM : -PIVOT_PWM;
     MotorDrive(l, r);
     delay(PIVOT_MS);
 
-    // Small forward nudge to “lock” into the corridor
+    // Small forward nudge to settle into the new corridor
     MotorDrive(80, 80);
     delay(NUDGE_MS);
     return;
   }
+
 
   // Speed taper if approaching a front wall
   int base = BASE_PWM;
