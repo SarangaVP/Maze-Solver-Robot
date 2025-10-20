@@ -159,6 +159,20 @@ void line_following_step() {
   Serial.println(rightSpeed);
   
   motorDrive(leftSpeed, rightSpeed);
+
+  // Auto handoff back to wall mode when line is truly gone 
+  static uint8_t lostCnt=0;
+  if (sensorData == 0) {                      // no sensors see line
+    if (lostCnt < 10) lostCnt++;              // ~10 frames debounce
+  } else {
+    lostCnt = 0;
+  }
+
+  if (lostCnt >= 10) {
+    extern volatile bool g_requestWallMode;
+    g_requestWallMode = true;                 // ask main to switch to WALL
+    lostCnt = 0;                              // reset for next time
+  }
 }
 
 // Check for intersections or special line patterns
