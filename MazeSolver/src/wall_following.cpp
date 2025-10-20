@@ -1,5 +1,24 @@
 #include <Arduino.h>
 #include "../include/modes.h"
+#include "../include/config.h"   
+
+//Minimal IR support for bridge detection (wall mode)
+static void wf_irInitOnce() {
+  static bool inited=false; if (inited) return; inited=true;
+  pinMode(IR_LED_ENABLE_PIN, OUTPUT);
+  digitalWrite(IR_LED_ENABLE_PIN, HIGH);   
+  for (int i=0;i<IR_SENSOR_COUNT;i++) {
+    pinMode(IR_SENSOR_PINS[i], INPUT);
+  }
+}
+
+static uint8_t wf_readIRSensors() {
+  uint8_t s=0;
+  for (int i=0;i<IR_SENSOR_COUNT;i++) {
+    if (digitalRead(IR_SENSOR_PINS[i]) == HIGH) s |= (1<<i);
+  }
+  return s;
+}
 
 // Ultrasonic pins
 #define US_FRONT_TRIG_PIN   46
@@ -102,6 +121,23 @@ void wall_following_step(){
   float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
   Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
 
+    // Bridge line detection (CENTER 6 sensors solid)
+  {
+    static uint8_t hit=0;
+    uint8_t s = wf_readIRSensors();
+    // Middle 6 sensors = bits 1..6
+    uint8_t mid = (s >> 1) & 0b00111111;
+    int cnt=0; for(int i=0;i<6;i++) if (mid & (1<<i)) cnt++;
+
+    if (cnt >= 4) { if (hit < 3) hit++; } else { hit = 0; }
+    if (hit >= 3) {                 // 3 consecutive frames
+      extern volatile bool g_requestLineMode;
+      g_requestLineMode = true;     // ask main to switch to LINE
+      return;                       // stop this wall step now
+    }
+  }
+
+
   // Front avoidance: pivot toward freer side
   // if (dF < FRONT_STOP_CM){
   //   bool turnLeft = (dL > dR);
@@ -190,6 +226,10 @@ void wall_following_setup(){
   pinMode(US_FRONT_TRIG_PIN, OUTPUT); pinMode(US_FRONT_ECHO_PIN, INPUT);
   pinMode(US_LEFT_TRIG_PIN,  OUTPUT); pinMode(US_LEFT_ECHO_PIN,  INPUT);
   pinMode(US_RIGHT_TRIG_PIN, OUTPUT); pinMode(US_RIGHT_ECHO_PIN, INPUT);
+
+  // init IR bar for bridge detection
+  wf_irInitOnce();
+
 
   pinMode(LED_BUILTIN, OUTPUT);
   for (int i=0;i<2;i++){ digitalWrite(LED_BUILTIN, HIGH); delay(120);
