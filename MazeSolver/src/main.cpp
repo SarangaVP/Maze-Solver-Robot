@@ -2,6 +2,10 @@
 #include "../include/config.h"
 #include "../include/modes.h"
 
+// Handoff flags 
+volatile bool g_requestLineMode = false;
+volatile bool g_requestWallMode = false;
+
 // Mode select pin
 constexpr uint8_t MODE_PIN = 31;   // HIGH -> line follow, LOW -> wall follow
 
@@ -50,6 +54,15 @@ void loop() {
       switchTo(m);
       lastMode = m;
     }
+  }
+
+  // AUTO handoff takes priority over pin mode
+  if (g_requestLineMode && currentMode != Mode::LINE) {
+    g_requestLineMode = false;
+    switchTo(Mode::LINE);
+  } else if (g_requestWallMode && currentMode != Mode::WALL) {
+    g_requestWallMode = false;
+    switchTo(Mode::WALL);
   }
 
   // run one step of the active controller
