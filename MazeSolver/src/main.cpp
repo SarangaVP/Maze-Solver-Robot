@@ -56,14 +56,14 @@ void loop() {
     }
   }
 
-  // AUTO handoff takes priority over pin mode
-  // if (g_requestLineMode && currentMode != Mode::LINE) {
-  //   g_requestLineMode = false;
-  //   switchTo(Mode::LINE);
-  // } else if (g_requestWallMode && currentMode != Mode::WALL) {
-  //   g_requestWallMode = false;
-  //   switchTo(Mode::WALL);
-  // }
+  //AUTO handoff takes priority over pin mode
+  if (g_requestLineMode && currentMode != Mode::LINE) {
+    g_requestLineMode = false;
+    switchTo(Mode::LINE);
+  } else if (g_requestWallMode && currentMode != Mode::WALL) {
+    g_requestWallMode = false;
+    switchTo(Mode::WALL);
+  }
 
   // run one step of the active controller
   if (currentMode == Mode::LINE) {
