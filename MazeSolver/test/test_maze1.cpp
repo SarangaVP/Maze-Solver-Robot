@@ -130,27 +130,7 @@ void wall_following_step(){
   float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
   Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
 
-    // Bridge line detection (CENTER 6 sensors solid)
-  // {
-  //   static uint8_t hit=0;
-  //   uint8_t s = wf_readIRSensors();
-  //   // Middle 6 sensors = bits 1..6
-  //   uint8_t mid = (s >> 1) & 0b00111111;
-  //   int cnt=0; for(int i=0;i<6;i++) if (mid & (1<<i)) cnt++;
-
-  //   if (cnt >= 4) { if (hit < 3) hit++; } else { hit = 0; }
-  //   if (hit >= 3) {                 // 3 consecutive frames
-  //     extern volatile bool g_requestLineMode;
-
-  //     MotorStop();                  // Stop the motors
-  //     delay(3000);
-  //     MotorDrive(80,80);
-  //     delay(1000);
-  //     MotorStop(); 
-  //     g_requestLineMode = true;     // ask main to switch to LINE
-  //     return;                       // stop this wall step now
-  //   }
-  // }
+    
 
   // new bridge line detection
   // --- Approach/bridge detection by ANY MIX of black & white over ALL 8 sensors ---
@@ -185,76 +165,6 @@ void wall_following_step(){
 
 
 
-  // Front avoidance: pivot toward freer side
-  // if (dF < FRONT_STOP_CM){
-  //   bool turnLeft = (dL > dR);
-  //   if (turnLeft) MotorDrive(-80, 80); else MotorDrive(80, -80);
-  //   delay(480);
-  //   MotorDrive(80, 80);
-  //   delay(100);
-  //   return;
-  // }
-
-  // if (dF < FRONT_STOP_CM){
-  //   bool leftPresent  = (dL < WALL_PRESENT_CM);
-  //   bool rightPresent = (dR < WALL_PRESENT_CM);
-
-  //   if (leftPresent && rightPresent) {
-  //     // DEAD-END: back up to create space
-  //     MotorDrive(BACKUP_PWM, BACKUP_PWM);
-  //     delay(BACKUP_MS);
-  //   }
-
-  //   // Now pivot toward the freer side (larger distance)
-  //   bool turnLeft = (dL > dR); // if right side more open, this will be false -> pivot right
-  //   int l = turnLeft ? -PIVOT_PWM :  PIVOT_PWM;
-  //   int r = turnLeft ?  PIVOT_PWM : -PIVOT_PWM;
-  //   MotorDrive(l, r);
-  //   delay(PIVOT_MS);
-
-  //   // Small forward nudge to “lock” into the corridor
-  //   MotorDrive(80, 80);
-  //   delay(NUDGE_MS);
-  //   return;
-  // }
-
-  // --- Prefer Right Turn when Junction Detected (Right-hand rule) ---  //COMMENT THIS IF DIDNT WORK
-  // if (HAND_RULE_RIGHT) {
-  //   bool rightOpen = (dR >= OPEN_CHECK_CM);
-  //   bool frontOpen = (dF >= OPEN_CHECK_CM);
-
-  //   // If both right and front are open -> prefer turning right
-  //   if (rightOpen && frontOpen) {
-  //     MotorDrive(60, 60);
-  //     delay(800);
-  //     MotorDrive(PIVOT_PWM, -PIVOT_PWM); // pivot right
-  //     delay(PIVOT_MS);
-  //     MotorDrive(80, 80);
-  //     delay(NUDGE_MS);
-  //     return; // stop here after turning
-  //   }
-  // }
-
-  // nwest comment
-//   if (HAND_RULE_RIGHT) {
-//     bool rightOpen = (dR >= OPEN_CHECK_CM);
-//     bool frontOpen = (dF >= OPEN_CHECK_CM);
-
-//     // Check if we just turned: ignore temporarily
-//     if (millis() >= ignoreTurnUntil) {
-//         if (rightOpen && frontOpen) {
-//             MotorDrive(60, 60);
-//             delay(800);
-//             MotorDrive(PIVOT_PWM, -PIVOT_PWM); // pivot right
-//             delay(PIVOT_MS);
-//             MotorDrive(80, 80);
-//             delay(NUDGE_MS);
-
-//             ignoreTurnUntil = millis() + TURN_IGNORE_MS;  // set ignore window
-//             return;
-//         }
-//     }
-// }
 
 // nwest comment
   if (HAND_RULE_LEFT) {
@@ -279,54 +189,6 @@ void wall_following_step(){
 }
 
 
-  // --- Junction priority: RIGHT → LEFT → FRONT ---
-// if (millis() >= ignoreTurnUntil) {
-//     bool rightOpen = (dR >= OPEN_CHECK_CM);
-//     bool leftOpen  = (dL >= OPEN_CHECK_CM);
-//     bool frontOpen = (dF >= OPEN_CHECK_CM);
-
-//     if (HAND_RULE_RIGHT) {  // Right-hand rule
-//         if (rightOpen) {
-//             MotorDrive(60, 60);
-//             delay(800);
-//             MotorDrive(PIVOT_PWM, -PIVOT_PWM); // pivot right
-//             delay(PIVOT_MS);
-//             MotorDrive(80, 80); delay(NUDGE_MS);
-//             ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-//             return;
-//         } else if (leftOpen) {
-//             MotorDrive(60, 60);
-//             delay(800);
-//             MotorDrive(-PIVOT_PWM, PIVOT_PWM); // pivot left
-//             delay(PIVOT_MS);
-//             MotorDrive(80, 80); delay(NUDGE_MS);
-//             ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-//             return;
-//         // } else if (frontOpen) {
-//         //     MotorDrive(BASE_PWM, BASE_PWM); delay(NUDGE_MS); 
-//         //     ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-//         //     return;
-//         }
-//     } else { // Left-hand rule
-//         if (leftOpen) {
-//             MotorDrive(-PIVOT_PWM, PIVOT_PWM); // pivot left
-//             delay(PIVOT_MS);
-//             MotorDrive(80, 80); delay(NUDGE_MS);
-//             ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-//             return;
-//         } else if (rightOpen) {
-//             MotorDrive(PIVOT_PWM, -PIVOT_PWM); // pivot right
-//             delay(PIVOT_MS);
-//             MotorDrive(80, 80); delay(NUDGE_MS);
-//             ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-//             return;
-//         } else if (frontOpen) {
-//             MotorDrive(BASE_PWM, BASE_PWM); delay(NUDGE_MS);
-//             ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-//             return;
-//         }
-//     }
-// }
 
 
   if (dF < FRONT_STOP_CM){
@@ -367,76 +229,6 @@ void wall_following_step(){
 
 
 
-    // =========================
-  // --- TURNING LOGIC TEST START
-  // =========================
-
-  // --- Junction chooser with priority: RIGHT -> LEFT -> FRONT ---
-  //{
-    // Consider “open” if distance >= OPEN_CHECK_CM (same threshold used elsewhere)
-  //   bool rightOpen = (dR >= OPEN_CHECK_CM);
-  //   bool leftOpen  = (dL >= OPEN_CHECK_CM);
-  //   bool frontOpen = (dF >= OPEN_CHECK_CM);
-
-  //   // Only decide proactively if we're NOT too close to the front wall,
-  //   // and at least one side looks open (i.e., we are at a junction).
-  //   if (dF >= FRONT_STOP_CM && (rightOpen || leftOpen)) {
-  //     if (rightOpen) {
-  //       // Priority 1: RIGHT
-  //       MotorDrive(PIVOT_PWM, -PIVOT_PWM);     // pivot right in place
-  //       delay(PIVOT_MS);
-  //       MotorDrive(80, 80);                    // small nudge to settle in corridor
-  //       delay(NUDGE_MS);
-  //       return;                                 // done with this step
-  //     } else if (leftOpen) {
-  //       // Priority 2: LEFT
-  //       MotorDrive(-PIVOT_PWM, PIVOT_PWM);     // pivot left in place
-  //       delay(PIVOT_MS);
-  //       MotorDrive(80, 80);
-  //       delay(NUDGE_MS);
-  //       return;
-  //     }
-  //     // Priority 3: FRONT — do nothing here (continuing straight is handled below)
-  //   }
-  // }
-
-  // // --- Close-wall fallback: if front is too close, perform backup/pivot by hand rule ---
-  // if (dF < FRONT_STOP_CM) {
-  //   bool rightOpen = (dR >= OPEN_CHECK_CM);
-  //   bool leftOpen  = (dL >= OPEN_CHECK_CM);
-
-  //   // True dead-end: neither side open → back up to create space
-  //   if (!rightOpen && !leftOpen) {
-  //     MotorDrive(BACKUP_PWM, BACKUP_PWM);
-  //     delay(BACKUP_MS);
-  //     // After backup, we’ll still choose a pivot side below by rule.
-  //   }
-
-  //   // Choose pivot side deterministically using the hand rule:
-  //   // HAND_RULE_RIGHT == true → prefer RIGHT if open; else LEFT
-  //   // HAND_RULE_RIGHT == false → prefer LEFT if open; else RIGHT
-  //   bool pivotLeft;
-  //   if (HAND_RULE_RIGHT) {
-  //     // Turn LEFT only if right is NOT open and left IS open; otherwise turn RIGHT
-  //     pivotLeft = (!rightOpen && leftOpen);
-  //   } else {
-  //     // Left-hand rule: turn LEFT if left open OR right not open; else turn RIGHT
-  //     pivotLeft = (leftOpen || !rightOpen);
-  //   }
-
-  //   int l =  pivotLeft ? -PIVOT_PWM :  PIVOT_PWM;
-  //   int r =  pivotLeft ?  PIVOT_PWM : -PIVOT_PWM;
-  //   MotorDrive(l, r);
-  //   delay(PIVOT_MS);
-
-  //   MotorDrive(80, 80);   // small forward nudge to “lock in”
-  //   delay(NUDGE_MS);
-  //   return;
-  // }
-
-  // =======================
-  // --- TURNING LOGIC END
-  // =======================
 
 
 
