@@ -60,7 +60,7 @@ const int   PIVOT_PWM         = 80;    // pivot speed (±)
 
 const float WALL_FOLLOW_CM   = 25.0f;
 
-const bool HAND_RULE_RIGHT = true; // Hand rule: set true for RIGHT-hand rule, false for LEFT-hand rule
+const bool HAND_RULE_RIGHT = false; // Hand rule: set true for RIGHT-hand rule, false for LEFT-hand rule
 const bool HAND_RULE_LEFT =true;
 const float OPEN_CHECK_CM = WALL_PRESENT_CM;
 
