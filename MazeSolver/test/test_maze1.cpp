@@ -48,14 +48,14 @@ const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only
 const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-only
 const float FRONT_STOP_CM    = 7.0f; // pivot if closer than this
 const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
-const float WALL_PRESENT_CM  = 12.0f; // consider a wall "present" if < this
+const float WALL_PRESENT_CM  = 15.0f; // consider a wall "present" if < this
 const int   BACKUP_PWM        = -70;   // reverse speed
 const uint16_t BACKUP_MS      = 220;   // reverse time
 const uint16_t PIVOT_MS       = 480;   // spin time after backup
 const uint16_t NUDGE_MS       = 120;   // forward settle after pivot
 const int   PIVOT_PWM         = 80;    // pivot speed (±)
 
-const bool HAND_RULE_RIGHT = true; // Hand rule: set true for RIGHT-hand rule, false for LEFT-hand rule
+const bool HAND_RULE_RIGHT = false; // Hand rule: set true for RIGHT-hand rule, false for LEFT-hand rule
 const bool HAND_RULE_LEFT =true;
 const float OPEN_CHECK_CM = WALL_PRESENT_CM;
 
