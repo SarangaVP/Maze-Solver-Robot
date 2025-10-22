@@ -115,12 +115,12 @@ void line_following_step() {
   int position = calculateLinePosition(sensorData);
   
   // Debug output
-  Serial.print("Sensors: ");
+  // Serial.print("Sensors: ");
   for (int i = 7; i >= 0; i--) {
-    Serial.print((sensorData & (1 << i)) ? "1" : "0");
+    // Serial.print((sensorData & (1 << i)) ? "1" : "0");
   }
-  Serial.print(" Position: ");
-  Serial.print(position);
+  // Serial.print(" Position: ");
+  // Serial.print(position);
   
   int error, derivative, powerDifference;
   
@@ -151,28 +151,28 @@ void line_following_step() {
   rightSpeed = constrain(rightSpeed, -MAX_SPEED, MAX_SPEED);
   
   // Debug output
-  Serial.print(" Error: ");
-  Serial.print(error);
-  Serial.print(" L: ");
-  Serial.print(leftSpeed);
-  Serial.print(" R: ");
-  Serial.println(rightSpeed);
+  // Serial.print(" Error: ");
+  // Serial.print(error);
+  // Serial.print(" L: ");
+  // Serial.print(leftSpeed);
+  // Serial.print(" R: ");
+  // Serial.println(rightSpeed);
   
   motorDrive(leftSpeed, rightSpeed);
 
   // Auto handoff back to wall mode when line is truly gone 
-  static uint8_t lostCnt=0;
-  if (sensorData == 0) {                      // no sensors see line
-    if (lostCnt < 10) lostCnt++;              // ~10 frames debounce
-  } else {
-    lostCnt = 0;
-  }
+  // static uint8_t lostCnt=0;
+  // if (sensorData == 0) {                      // no sensors see line
+  //   if (lostCnt < 10) lostCnt++;              // ~10 frames debounce
+  // } else {
+  //   lostCnt = 0;
+  // }
 
-  if (lostCnt >= 10) {
-    extern volatile bool g_requestWallMode;
-    g_requestWallMode = true;                 // ask main to switch to WALL
-    lostCnt = 0;                              // reset for next time
-  }
+  // if (lostCnt >= 10) {
+  //   extern volatile bool g_requestWallMode;
+  //   g_requestWallMode = true;                 // ask main to switch to WALL
+  //   lostCnt = 0;                              // reset for next time
+  // }
 }
 
 // Check for intersections or special line patterns
@@ -209,7 +209,7 @@ bool checkEndOfLine() {
 
 void line_following_setup() {
   Serial.begin(115200);  // Faster serial for better debugging
-  Serial.println("Line Following Test Starting...");
+  // Serial.println("Line Following Test Starting...");
   
   motorInit();
   irSensorInit();
@@ -226,7 +226,7 @@ void line_following_setup() {
   }
   
   delay(2000); // Give time to position robot on line
-  Serial.println("Starting line following...");
+  // Serial.println("Starting line following...");
 }
 
 /*void loop() {
