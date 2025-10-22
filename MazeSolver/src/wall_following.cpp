@@ -50,15 +50,20 @@ const float FRONT_STOP_CM    = 7.0f; // pivot if closer than this
 const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
 const float WALL_PRESENT_CM  = 12.0f; // consider a wall "present" if < this
 const int   BACKUP_PWM        = -70;   // reverse speed
-const uint16_t BACKUP_MS      = 220;   // reverse time
+const uint16_t BACKUP_MS      = 960;   // reverse time 220
 const uint16_t PIVOT_MS       = 480;   // spin time after backup
 const uint16_t NUDGE_MS       = 120;   // forward settle after pivot
 const int   PIVOT_PWM         = 80;    // pivot speed (±)
 
-const bool HAND_RULE_RIGHT = true; // Hand rule: set true for RIGHT-hand rule, false for LEFT-hand rule
+const bool HAND_RULE_RIGHT = false; // Hand rule: set true for RIGHT-hand rule, false for LEFT-hand rule
+const bool HAND_RULE_LEFT =true;
 const float OPEN_CHECK_CM = WALL_PRESENT_CM;
 
 const uint16_t LOOP_DT_MS    = 30;
+
+static unsigned long ignoreTurnUntil = 0;
+const unsigned long TURN_IGNORE_MS = 300;  // 300 ms after a turn
+
 
 // For debug printing (set to 1 to enable)
 #define DEBUG 0
@@ -126,26 +131,58 @@ void wall_following_step(){
   Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
 
     // Bridge line detection (CENTER 6 sensors solid)
+  // {
+  //   static uint8_t hit=0;
+  //   uint8_t s = wf_readIRSensors();
+  //   // Middle 6 sensors = bits 1..6
+  //   uint8_t mid = (s >> 1) & 0b00111111;
+  //   int cnt=0; for(int i=0;i<6;i++) if (mid & (1<<i)) cnt++;
+
+  //   if (cnt >= 4) { if (hit < 3) hit++; } else { hit = 0; }
+  //   if (hit >= 3) {                 // 3 consecutive frames
+  //     extern volatile bool g_requestLineMode;
+
+  //     MotorStop();                  // Stop the motors
+  //     delay(3000);
+  //     MotorDrive(80,80);
+  //     delay(1000);
+  //     MotorStop(); 
+  //     g_requestLineMode = true;     // ask main to switch to LINE
+  //     return;                       // stop this wall step now
+  //   }
+  // }
+
+  // new bridge line detection //Above one works, Use it if this one not working
+  // --- Approach/bridge detection by ANY MIX of black & white over ALL 8 sensors ---
   {
-    static uint8_t hit=0;
-    uint8_t s = wf_readIRSensors();
-    // Middle 6 sensors = bits 1..6
-    uint8_t mid = (s >> 1) & 0b00111111;
-    int cnt=0; for(int i=0;i<6;i++) if (mid & (1<<i)) cnt++;
+    static uint8_t hit = 0;
+    uint8_t s = wf_readIRSensors();   // bit i = 1 → sensor i sees BLACK (your code is active-low)
 
-    if (cnt >= 4) { if (hit < 3) hit++; } else { hit = 0; }
-    if (hit >= 3) {                 // 3 consecutive frames
+    // Count how many sensors currently see BLACK
+    uint8_t totalBlack = 0;
+    for (int i = 0; i < 8; i++) totalBlack += ((s >> i) & 0x01);
+
+    // MIX condition: not all white (0) and not all black (8)
+    bool mixed = (totalBlack >= 1 && totalBlack <= 7);
+
+    // Debounce: require N consecutive frames of "mixed"
+    const uint8_t REQUIRED = 3;         // tune 2–4 depending on loop rate
+    if (mixed) { if (hit < REQUIRED) hit++; } else { hit = 0; }
+
+    if (hit >= REQUIRED) {
       extern volatile bool g_requestLineMode;
-
       MotorStop();                  // Stop the motors
       delay(3000);
       MotorDrive(80,80);
       delay(1000);
       MotorStop(); 
       g_requestLineMode = true;     // ask main to switch to LINE
-      return;                       // stop this wall step now
+      hit = 0;                   // reset debounce
+      return;         
     }
   }
+
+
 
 
   // Front avoidance: pivot toward freer side
@@ -181,40 +218,169 @@ void wall_following_step(){
   //   return;
   // }
 
+  // --- Prefer Right Turn when Junction Detected (Right-hand rule) ---  //COMMENT THIS IF DIDNT WORK
+  // if (HAND_RULE_RIGHT) {
+  //   bool rightOpen = (dR >= OPEN_CHECK_CM);
+  //   bool frontOpen = (dF >= OPEN_CHECK_CM);
+
+  //   // If both right and front are open -> prefer turning right
+  //   if (rightOpen && frontOpen) {
+  //     MotorDrive(60, 60);
+  //     delay(800);
+  //     MotorDrive(PIVOT_PWM, -PIVOT_PWM); // pivot right
+  //     delay(PIVOT_MS);
+  //     MotorDrive(80, 80);
+  //     delay(NUDGE_MS);
+  //     return; // stop here after turning
+  //   }
+  // }
+
+  // nwest comment
+//   if (HAND_RULE_RIGHT) {
+//     bool rightOpen = (dR >= OPEN_CHECK_CM);
+//     bool frontOpen = (dF >= OPEN_CHECK_CM);
+
+//     // Check if we just turned: ignore temporarily
+//     if (millis() >= ignoreTurnUntil) {
+//         if (rightOpen && frontOpen) {
+//             MotorDrive(60, 60);
+//             delay(800);
+//             MotorDrive(PIVOT_PWM, -PIVOT_PWM); // pivot right
+//             delay(PIVOT_MS);
+//             MotorDrive(80, 80);
+//             delay(NUDGE_MS);
+
+//             ignoreTurnUntil = millis() + TURN_IGNORE_MS;  // set ignore window
+//             return;
+//         }
+//     }
+// }
+
+// nwest comment
+//   if (HAND_RULE_LEFT) {
+//     bool rightOpen = (dR >= OPEN_CHECK_CM);
+//     bool leftOpen = (dL >= OPEN_CHECK_CM);
+//     bool frontOpen = (dF >= OPEN_CHECK_CM);
+
+//     // Check if we just turned: ignore temporarily
+//     if (millis() >= ignoreTurnUntil) {
+//         if (leftOpen && frontOpen) {
+//             MotorDrive(60, 60);
+//             delay(800);
+//             MotorDrive(-PIVOT_PWM, PIVOT_PWM); // pivot leftt
+//             delay(PIVOT_MS);
+//             MotorDrive(80, 80);
+//             delay(NUDGE_MS);
+
+//             ignoreTurnUntil = millis() + TURN_IGNORE_MS;  // set ignore window
+//             return;
+//         }
+//     }
+// }
+
+
+// use this always
+//   if (dF < FRONT_STOP_CM){
+//     // Decide turn purely by hand rule & openings (no arcs)
+//     bool rightOpen = (dR >= OPEN_CHECK_CM);
+//     bool leftOpen  = (dL >= OPEN_CHECK_CM);
+
+//     // DEAD-END: nothing open → back up to create space (you already had this)
+//     if (!rightOpen && !leftOpen) {
+//       MotorDrive(BACKUP_PWM, BACKUP_PWM);
+//       delay(BACKUP_MS);
+//       // After backup, still use the hand rule for the pivot direction.
+//     }
+
+//     // Choose pivot direction deterministically:
+//     bool pivotLeft;
+//     if (HAND_RULE_RIGHT) {
+//       // Right-hand rule: prefer RIGHT if open, else LEFT
+//       pivotLeft = !rightOpen && leftOpen;   // turn left only if left is the only option
+//     } else {
+//       // Left-hand rule: prefer LEFT if open, else RIGHT
+//       pivotLeft = leftOpen || !rightOpen;   // turn left unless only right is open
+//     }
+
+//     // If both sides were open (T-junction), the above picks the rule side consistently.
+//     // If both sides were blocked (true dead-end), we pick the rule side after backup.
+
+//     int l =  pivotLeft ? -PIVOT_PWM :  PIVOT_PWM;
+//     int r =  pivotLeft ?  PIVOT_PWM : -PIVOT_PWM;
+//     MotorDrive(l, r);
+//     delay(PIVOT_MS);
+
+//     // Small forward nudge to settle into the new corridor
+//     MotorDrive(80, 80);
+//     delay(NUDGE_MS);
+//     return;
+//   }
+
+
+// --- Junction priority LEFT -> RIGHT -> FRONT ---
+  if (dF >= FRONT_STOP_CM) {   // only if front is not too close
+      bool leftOpen  = (dL >= OPEN_CHECK_CM);
+      bool rightOpen = (dR >= OPEN_CHECK_CM);
+      bool frontOpen = (dF >= OPEN_CHECK_CM);
+
+      // Ignore if we just turned
+      if (millis() >= ignoreTurnUntil) {
+          if (leftOpen) {
+              // Priority 1: LEFT
+              MotorDrive(60, 60);
+              delay(800);
+              MotorDrive(-PIVOT_PWM, PIVOT_PWM); // pivot left
+              delay(PIVOT_MS);
+              MotorDrive(80, 80);
+              delay(NUDGE_MS);
+              ignoreTurnUntil = millis() + TURN_IGNORE_MS;
+              return;
+          } 
+          else if (rightOpen) {
+              // Priority 2: RIGHT
+              MotorDrive(60, 60);
+              delay(800);
+              MotorDrive(PIVOT_PWM, -PIVOT_PWM); // pivot right
+              delay(PIVOT_MS);
+              MotorDrive(80, 80);
+              delay(NUDGE_MS);
+              ignoreTurnUntil = millis() + TURN_IGNORE_MS;
+              return;
+          }
+          // Priority 3: FRONT → do nothing, just continue straight
+      }
+  }
+
+
   if (dF < FRONT_STOP_CM){
-    // Decide turn purely by hand rule & openings (no arcs)
-    bool rightOpen = (dR >= OPEN_CHECK_CM);
-    bool leftOpen  = (dL >= OPEN_CHECK_CM);
+      bool rightOpen = (dR >= OPEN_CHECK_CM);
+      bool leftOpen  = (dL >= OPEN_CHECK_CM);
 
-    // DEAD-END: nothing open → back up to create space (you already had this)
-    if (!rightOpen && !leftOpen) {
-      MotorDrive(BACKUP_PWM, BACKUP_PWM);
-      delay(BACKUP_MS);
-      // After backup, still use the hand rule for the pivot direction.
-    }
+      // DEAD-END: nothing open → back up to create space
+      if (!rightOpen && !leftOpen) {
+        // MotorDrive(BACKUP_PWM, BACKUP_PWM);
+        // delay(BACKUP_MS);
+        MotorDrive(BACKUP_PWM, BACKUP_PWM);
+        delay(220);
+        MotorDrive(80,-80);
+        delay(980);
+        MotorDrive(80,80);
+        delay(200);
+        // still use hand-rule after backup
+      }
 
-    // Choose pivot direction deterministically:
-    bool pivotLeft;
-    if (HAND_RULE_RIGHT) {
-      // Right-hand rule: prefer RIGHT if open, else LEFT
-      pivotLeft = !rightOpen && leftOpen;   // turn left only if left is the only option
-    } else {
-      // Left-hand rule: prefer LEFT if open, else RIGHT
-      pivotLeft = leftOpen || !rightOpen;   // turn left unless only right is open
-    }
+      // Choose pivot side deterministically (LEFT priority)
+      bool pivotLeft = leftOpen || !rightOpen;
 
-    // If both sides were open (T-junction), the above picks the rule side consistently.
-    // If both sides were blocked (true dead-end), we pick the rule side after backup.
+      int l =  pivotLeft ? -PIVOT_PWM :  PIVOT_PWM;
+      int r =  pivotLeft ?  PIVOT_PWM : -PIVOT_PWM;
+      MotorDrive(l, r);
+      delay(PIVOT_MS);
 
-    int l =  pivotLeft ? -PIVOT_PWM :  PIVOT_PWM;
-    int r =  pivotLeft ?  PIVOT_PWM : -PIVOT_PWM;
-    MotorDrive(l, r);
-    delay(PIVOT_MS);
-
-    // Small forward nudge to settle into the new corridor
-    MotorDrive(80, 80);
-    delay(NUDGE_MS);
-    return;
+      // Small forward nudge
+      MotorDrive(80, 80);
+      delay(NUDGE_MS);
+      return;
   }
 
 
@@ -282,6 +448,12 @@ void wall_following_setup(){
   pinMode(LED_BUILTIN, OUTPUT);
   for (int i=0;i<2;i++){ digitalWrite(LED_BUILTIN, HIGH); delay(120);
                          digitalWrite(LED_BUILTIN, LOW);  delay(120); }
+
+  // === 🔹 Pre-orientation forward motion ===
+  // MotorDrive(80, 80);      // go straight
+  // delay(700);              // about 0.7 s (tune depending on your robot)
+  // MotorStop();
+  // delay(200);              // short pause to stabilize
 
   #if DEBUG
     Serial.begin(9600);
