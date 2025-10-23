@@ -558,7 +558,12 @@ const uint16_t LOOP_DT_MS    = 30;
 static unsigned long ignoreTurnUntil = 0;
 const unsigned long TURN_IGNORE_MS = 300;  // 300 ms after a turn
 
-unsigned long startTime = millis();
+
+static unsigned long startTime = 0;
+const unsigned long STARTUP_FORWARD_TIME = 1000;  // Go forward for 2 seconds after startup
+static bool startupComplete = false;
+
+// unsigned long startTime = millis();
 
 
 // For debug printing (set to 1 to enable)
@@ -639,6 +644,23 @@ void wall_following_step(){
   float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
   Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
 
+  // NEW: Initial startup phase - only go forward
+  if (!startupComplete) {
+    if (millis() - startTime < STARTUP_FORWARD_TIME) {
+      // During startup period, only go forward (no turning)
+      if (dF > FRONT_STOP_CM) {
+        MotorDrive(BASE_PWM, BASE_PWM);  // Go straight forward
+        return;  // Skip all turning logic
+      } else {
+        // If hit wall during startup, end startup phase early
+        startupComplete = true;
+      }
+    } else {
+      // Startup time elapsed
+      startupComplete = true;
+    }
+  }
+
   // Bridge line detection
   {
     if (millis() - startTime > 5000) {
@@ -664,13 +686,13 @@ void wall_following_step(){
     }
   }
 
-  // Hand rule turning logic - CORRECTED VERSION
+  // Hand rule turning logic - ONLY AFTER STARTUP
   bool rightOpen = (dR >= OPEN_CHECK_CM);
   bool leftOpen = (dL >= OPEN_CHECK_CM);
   bool frontOpen = (dF >= OPEN_CHECK_CM);
 
   // Check if we just turned: ignore temporarily
-  if (millis() >= ignoreTurnUntil) {
+  if (millis() >= ignoreTurnUntil && startupComplete) {  // NEW: Only turn after startup
     if (HAND_RULE_LEFT) {
       // Left-hand rule: priority order is LEFT > FORWARD > RIGHT
       if (leftOpen && frontOpen) {
@@ -872,6 +894,9 @@ void wall_following_setup(){
   // init IR bar for bridge detection
   wf_irInitOnce();
 
+  // NEW: Initialize startup timing
+  startTime = millis();
+  startupComplete = false;
 
   pinMode(LED_BUILTIN, OUTPUT);
   for (int i=0;i<2;i++){ digitalWrite(LED_BUILTIN, HIGH); delay(120);
