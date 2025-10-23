@@ -675,7 +675,7 @@ void wall_following_step(){
       if (hit >= REQUIRED) {
         extern volatile bool g_requestLineMode;
         MotorStop();
-        delay(3000);
+        delay(2000);
         MotorDrive(80,80);
         delay(1000);
         MotorStop(); 
