@@ -543,7 +543,7 @@ const int   BACKUP_PWM        = -70;   // reverse speed
 // const uint16_t BACKUP_MS      = 400;   // reverse time
 const uint16_t BACKUP_MS      = 960;   // reverse time
 const uint16_t PIVOT_MS       = 480;   // spin time after backup (prev 480)
-const uint16_t NUDGE_MS       = 120;   // forward settle after pivot (prev 120)
+const uint16_t NUDGE_MS       = 100;   // forward settle after pivot (prev 120)
 const int   PIVOT_PWM         = 80;    // pivot speed (±)
 
 
@@ -557,6 +557,8 @@ const uint16_t LOOP_DT_MS    = 30;
 
 static unsigned long ignoreTurnUntil = 0;
 const unsigned long TURN_IGNORE_MS = 300;  // 300 ms after a turn
+
+unsigned long startTime = millis();
 
 
 // For debug printing (set to 1 to enable)
@@ -639,24 +641,26 @@ void wall_following_step(){
 
   // Bridge line detection
   {
-    static uint8_t hit = 0;
-    uint8_t s = wf_readIRSensors();
-    uint8_t totalBlack = 0;
-    for (int i = 0; i < 8; i++) totalBlack += ((s >> i) & 0x01);
-    bool mixed = (totalBlack >= 1 && totalBlack <= 7);
-    const uint8_t REQUIRED = 3;
-    if (mixed) { if (hit < REQUIRED) hit++; } else { hit = 0; }
+    if (millis() - startTime > 5000) {
+      static uint8_t hit = 0;
+      uint8_t s = wf_readIRSensors();
+      uint8_t totalBlack = 0;
+      for (int i = 0; i < 8; i++) totalBlack += ((s >> i) & 0x01);
+      bool mixed = (totalBlack >= 1 && totalBlack <= 7);
+      const uint8_t REQUIRED = 3;
+      if (mixed) { if (hit < REQUIRED) hit++; } else { hit = 0; }
 
-    if (hit >= REQUIRED) {
-      extern volatile bool g_requestLineMode;
-      MotorStop();
-      delay(3000);
-      MotorDrive(80,80);
-      delay(1000);
-      MotorStop(); 
-      g_requestLineMode = true;
-      hit = 0;
-      return;         
+      if (hit >= REQUIRED) {
+        extern volatile bool g_requestLineMode;
+        MotorStop();
+        delay(3000);
+        MotorDrive(80,80);
+        delay(1000);
+        MotorStop(); 
+        g_requestLineMode = true;
+        hit = 0;
+        return;         
+      }
     }
   }
 
@@ -882,7 +886,3 @@ void wall_following_setup(){
   wallFollowStep();
   delay(LOOP_DT_MS);
 }*/
-
-
-
-
