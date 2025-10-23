@@ -560,7 +560,7 @@ const unsigned long TURN_IGNORE_MS = 300;  // 300 ms after a turn
 
 
 static unsigned long startTime = 0;
-const unsigned long STARTUP_FORWARD_TIME = 1000;  // Go forward for 2 seconds after startup
+const unsigned long STARTUP_FORWARD_TIME = 900;  // Go forward for 2 seconds after startup
 static bool startupComplete = false;
 
 // unsigned long startTime = millis();
