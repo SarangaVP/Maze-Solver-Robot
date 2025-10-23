@@ -179,65 +179,164 @@ void loop(){
   wallFollowStep();
   delay(LOOP_DT_MS);
 }*/
+
+// #include <Arduino.h>
+// #include "../include/config.h"
+// #include "../include/modes.h"
+
+// // Mode select pin
+// constexpr uint8_t MODE_PIN = 31;   // HIGH -> line follow, LOW -> wall follow
+
+// enum class Mode { LINE, WALL };
+// Mode currentMode;
+// Mode lastMode;
+
+// unsigned long lastCheck = 0;
+// const unsigned long debounceMs = 50;
+
+// Mode readModePin() {
+//   int s = digitalRead(MODE_PIN);
+//   return (s == HIGH) ? Mode::LINE : Mode::WALL;
+// }
+
+// void switchTo(Mode m) {
+//   if (m == Mode::LINE) {
+//     line_following_setup();
+//     Serial.println(F("[MODE] Line Following"));
+//   } else {
+//     wall_following_setup();
+//     Serial.println(F("[MODE] Wall Following"));
+//   }
+//   currentMode = m;
+// }
+
+// void setup() {
+//   Serial.begin(115200);
+
+//   pinMode(MODE_PIN, INPUT_PULLUP); // or INPUT depending on your wiring
+
+//   // optional: motor enable pins common to both modules
+//   // pinMode(L_EN, OUTPUT); pinMode(R_EN, OUTPUT); digitalWrite(L_EN, HIGH); digitalWrite(R_EN, HIGH);
+
+//   currentMode = readModePin();
+//   lastMode    = currentMode;
+//   switchTo(currentMode);
+// }
+
+// void loop() {
+//   // live mode switch with debounce
+//   if (millis() - lastCheck > debounceMs) {
+//     lastCheck = millis();
+//     Mode m = readModePin();
+//     if (m != lastMode) {
+//       switchTo(m);
+//       lastMode = m;
+//     }
+//   }
+
+//   // run one step of the active controller
+//   if (currentMode == Mode::LINE) {
+//     line_following_step();
+//   } else {
+//     wall_following_step();
+//   }
+// }
+
+
+
 #include <Arduino.h>
 #include "../include/config.h"
 #include "../include/modes.h"
 
-// Mode select pin
-constexpr uint8_t MODE_PIN = 31;   // HIGH -> line follow, LOW -> wall follow
+// --- Function prototypes for functions defined in other files ---
+void wall_following_setup();
+void wall_following_step();
+void maze_solving_step();
+// void line_following_setup(); // line following is now commented out
+// void line_following_step();  // line following is now commented out
 
-enum class Mode { LINE, WALL };
-Mode currentMode;
-Mode lastMode;
+
+// Mode select pin
+// HIGH -> Maze Solving Mode, LOW -> Wall Following Mode
+constexpr uint8_t MODE_PIN = 31;
+
+// --- OLD MODE DEFINITION (Now handled by modes.h) ---
+// enum class Mode { LINE, WALL };
+// Mode currentMode;
+// Mode lastMode;
+
+// --- NEW STATE VARIABLE for debouncing ---
+// 'currentMode' is now a global variable defined elsewhere.
+// 'lastMode' is needed here to detect a change on the pin.
+RobotMode lastMode;
+
 
 unsigned long lastCheck = 0;
 const unsigned long debounceMs = 50;
 
-Mode readModePin() {
+// This function now returns the correct RobotMode type
+RobotMode readModePin() {
   int s = digitalRead(MODE_PIN);
-  return (s == HIGH) ? Mode::LINE : Mode::WALL;
+  // Returns MODE_MAZE_SOLVE for HIGH, and MODE_WALL_FOLLOW for LOW
+  return (s == HIGH) ? MODE_MAZE_SOLVE : MODE_WALL_FOLLOW;
 }
 
-void switchTo(Mode m) {
-  if (m == Mode::LINE) {
-    line_following_setup();
-    Serial.println(F("[MODE] Line Following"));
-  } else {
+// This function now accepts the correct RobotMode type
+void switchTo(RobotMode m) {
+  // Check which mode to switch to
+  if (m == MODE_MAZE_SOLVE) {
+    // --- The line following part is commented out ---
+    // line_following_setup();
+    // Serial.println(F("[MODE] Line Following"));
+
+    // --- Maze Solving part is added ---
+    // The maze solver uses the same hardware, so wall_following_setup() is sufficient
+    // to initialize motors and sensors.
     wall_following_setup();
-    Serial.println(F("[MODE] Wall Following"));
+    Serial.println(F("[MODE] Switched to MAZE SOLVING"));
+
+  } else { // m == MODE_WALL_FOLLOW
+    wall_following_setup();
+    Serial.println(F("[MODE] Switched to WALL FOLLOWING"));
   }
+  
+  // Set the global current mode
   currentMode = m;
 }
 
 void setup() {
   Serial.begin(115200);
 
-  pinMode(MODE_PIN, INPUT_PULLUP); // or INPUT depending on your wiring
+  pinMode(MODE_PIN, INPUT_PULLUP); // Use INPUT_PULLUP, pin will be LOW when grounded.
 
-  // optional: motor enable pins common to both modules
-  // pinMode(L_EN, OUTPUT); pinMode(R_EN, OUTPUT); digitalWrite(L_EN, HIGH); digitalWrite(R_EN, HIGH);
-
+  // The global 'currentMode' is now initialized here, based on the switch
   currentMode = readModePin();
-  lastMode    = currentMode;
-  switchTo(currentMode);
+  lastMode    = currentMode; // Sync lastMode with the initial state
+  switchTo(currentMode);   // Call the setup function for the initial mode
 }
 
 void loop() {
   // live mode switch with debounce
   if (millis() - lastCheck > debounceMs) {
     lastCheck = millis();
-    Mode m = readModePin();
+    RobotMode m = readModePin();
+    
+    // Check if the switch position has changed
     if (m != lastMode) {
-      switchTo(m);
-      lastMode = m;
+      switchTo(m);  // Switch to the new mode
+      lastMode = m; // Update lastMode to the new state
     }
   }
 
   // run one step of the active controller
-  if (currentMode == Mode::LINE) {
-    line_following_step();
-  } else {
+  if (currentMode == MODE_MAZE_SOLVE) {
+    // --- The line following part is commented out ---
+    // line_following_step();
+
+    // --- Maze Solving part is added ---
+    maze_solving_step();
+
+  } else { // currentMode == MODE_WALL_FOLLOW
     wall_following_step();
   }
 }
-
