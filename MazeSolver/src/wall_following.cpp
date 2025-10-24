@@ -1,9 +1,3 @@
-
-// *************************************************************
-
-
-
-
 #include <Arduino.h>
 #include "../include/modes.h"
 #include "../include/config.h"   
@@ -272,8 +266,6 @@ void wall_following_step(){
       MotorDrive(80, 80);
       delay(40);
       return;
-
-
     }
 
     // Choose pivot direction based on hand rule
@@ -296,15 +288,6 @@ void wall_following_step(){
     ignoreTurnUntil = millis() + TURN_IGNORE_MS;
     return;
   }
-
-
-
-  
-  // =======================
-  // --- TURNING LOGIC END
-  // =======================
-
-
 
   // Speed taper if approaching a front wall
   int base = BASE_PWM;
@@ -338,10 +321,6 @@ void wall_following_step(){
   // steer = constrain(steer, -MAX_STEER_PWM, MAX_STEER_PWM);
   // int leftPWM  = base - steer;
   // int rightPWM = base + steer;
-
-
-
-
 
   static FollowMode lastMode = MODE_CENTER;
   FollowMode mode = decideMode(dL, dR);

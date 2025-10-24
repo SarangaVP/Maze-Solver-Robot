@@ -35,10 +35,7 @@ void switchTo(Mode m) {
 void setup() {
   Serial.begin(115200);
 
-  pinMode(MODE_PIN, INPUT_PULLUP); // or INPUT depending on your wiring
-
-  // optional: motor enable pins common to both modules
-  // pinMode(L_EN, OUTPUT); pinMode(R_EN, OUTPUT); digitalWrite(L_EN, HIGH); digitalWrite(R_EN, HIGH);
+  pinMode(MODE_PIN, INPUT_PULLUP); 
 
   currentMode = readModePin();
   lastMode    = currentMode;
@@ -56,7 +53,7 @@ void loop() {
     }
   }
 
-  //AUTO handoff takes priority over pin mode
+  //AUTO handoff takes priority over pin mode9
   if (g_requestLineMode && currentMode != Mode::LINE) {
     g_requestLineMode = false;
     switchTo(Mode::LINE);
