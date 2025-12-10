@@ -487,8 +487,8 @@ const uint8_t L_EN = 7;     // both boards' L_EN lines
 const uint8_t R_EN = 8;     // both boards' R_EN lines
 
 // Tuning
-const int   BASE_PWM         = 70;   // nominal forward speed
-const int   BASE_PWM_MIN     = 55;    // min speed when slowing
+const int   BASE_PWM         = 60;   // nominal forward speed  //70
+const int   BASE_PWM_MIN     = 45;    // min speed when slowing //55
 const float KP_SIDE          = 2.0f;  // gain when following single wall (prev = 7.0)
 const float KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;    // steering clamp
@@ -505,7 +505,7 @@ const int   PIVOT_PWM         = 80;    // pivot speed (±)
 
 // --- NEW ENCODER CONSTANT ---
 // *** REPLACE 300 WITH YOUR CALIBRATED VALUE ***
-const long ENCODER_COUNTS_PER_90_DEG_LEFT = 290;   // For left turns
+const long ENCODER_COUNTS_PER_90_DEG_LEFT = 270;   // For left turns
 const long ENCODER_COUNTS_PER_90_DEG_RIGHT = 250;  // For right turns (adjust this value down)
 
 const float WALL_FOLLOW_CM   = 25.0f;
