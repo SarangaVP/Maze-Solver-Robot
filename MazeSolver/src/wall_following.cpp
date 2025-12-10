@@ -409,7 +409,7 @@
 
 
 
-
+//with encoders
 
 #include <Arduino.h>
 #include "../include/modes.h"
@@ -489,23 +489,23 @@ const uint8_t R_EN = 8;     // both boards' R_EN lines
 // Tuning
 const int   BASE_PWM         = 70;   // nominal forward speed
 const int   BASE_PWM_MIN     = 55;    // min speed when slowing
-const float KP_SIDE          = 7.0f;  // gain when following single wall
+const float KP_SIDE          = 2.0f;  // gain when following single wall (prev = 7.0)
 const float KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;    // steering clamp
 const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only 6.3
-const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-only
-const float FRONT_STOP_CM    = 7.0f; // pivot if closer than this
+const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-onl
+const float FRONT_STOP_CM    = 6.0f; // pivot if closer than this  7.0
 const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
 const float WALL_PRESENT_CM  = 15.0f; // consider a wall "present" if < this
 const int   BACKUP_PWM        = -70;   // reverse speed
 const uint16_t BACKUP_MS      = 960;   // reverse time
 const uint16_t PIVOT_MS       = 480;   // spin time after backup (Original time-based value)
-const uint16_t NUDGE_MS       = 100;   // forward settle after pivot 
+const uint16_t NUDGE_MS       = 100;   // forward settle after pivot 100
 const int   PIVOT_PWM         = 80;    // pivot speed (±)
 
 // --- NEW ENCODER CONSTANT ---
 // *** REPLACE 300 WITH YOUR CALIBRATED VALUE ***
-const long ENCODER_COUNTS_PER_90_DEG_LEFT = 270;   // For left turns
+const long ENCODER_COUNTS_PER_90_DEG_LEFT = 290;   // For left turns
 const long ENCODER_COUNTS_PER_90_DEG_RIGHT = 250;  // For right turns (adjust this value down)
 
 const float WALL_FOLLOW_CM   = 25.0f;
@@ -611,8 +611,8 @@ void Pivot90(bool pivotLeft) {
     delayMicroseconds(700);  // Small delay to manage loop speed
   }
   
-  MotorStop();
-  delay(200);  // Stop for 200ms after completing the turn  //check
+//   MotorStop();
+//   delay(200);  // Stop for 200ms after completing the turn  //check
   resetEncoders(); // Reset after completion
 }
 // -----------------------------------------
@@ -678,7 +678,7 @@ void wall_following_step(){
       if (leftOpen && frontOpen) {
         // Both left and front open - choose LEFT (hand rule priority)
         MotorDrive(60, 60);
-        delay(800);
+        delay(900); //800
         Pivot90(true); // *** ENCODER-BASED PIVOT LEFT ***
         MotorDrive(80, 80);
         delay(NUDGE_MS);
@@ -687,7 +687,7 @@ void wall_following_step(){
       } else if (rightOpen && frontOpen && !leftOpen) {
         // Right and front open, but left blocked - choose RIGHT (since can't go left)
         MotorDrive(60, 60);
-        delay(800);
+        delay(900); //800
         Pivot90(false); // *** ENCODER-BASED PIVOT RIGHT ***
         MotorDrive(80, 80);
         delay(NUDGE_MS);
