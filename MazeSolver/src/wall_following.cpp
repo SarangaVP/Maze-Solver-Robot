@@ -487,14 +487,14 @@ const uint8_t L_EN = 7;     // both boards' L_EN lines
 const uint8_t R_EN = 8;     // both boards' R_EN lines
 
 // Tuning
-const int   BASE_PWM         = 60;   // nominal forward speed  //70
-const int   BASE_PWM_MIN     = 45;    // min speed when slowing //55
-const float KP_SIDE          = 2.0f;  // gain when following single wall (prev = 7.0)
+const int   BASE_PWM         = 70;   // nominal forward speed  //70
+const int   BASE_PWM_MIN     = 55;    // min speed when slowing //55
+const float KP_SIDE          = 2.0f;  // gain when following single wall (prev = 7.0)/2
 const float KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;    // steering clamp
 const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only 6.3
 const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-onl
-const float FRONT_STOP_CM    = 6.0f; // pivot if closer than this  7.0
+const float FRONT_STOP_CM    = 7.0f; // pivot if closer than this  7.0
 const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
 const float WALL_PRESENT_CM  = 15.0f; // consider a wall "present" if < this
 const int   BACKUP_PWM        = -70;   // reverse speed
@@ -505,8 +505,8 @@ const int   PIVOT_PWM         = 80;    // pivot speed (±)
 
 // --- NEW ENCODER CONSTANT ---
 // *** REPLACE 300 WITH YOUR CALIBRATED VALUE ***
-const long ENCODER_COUNTS_PER_90_DEG_LEFT = 270;   // For left turns
-const long ENCODER_COUNTS_PER_90_DEG_RIGHT = 250;  // For right turns (adjust this value down)
+const long ENCODER_COUNTS_PER_90_DEG_LEFT = 260;   // For left turns  270
+const long ENCODER_COUNTS_PER_90_DEG_RIGHT = 250;  // For right turns (adjust this value down) 250
 
 const float WALL_FOLLOW_CM   = 25.0f;
 
@@ -586,6 +586,27 @@ FollowMode decideMode(float dL, float dR){
   return MODE_CENTER; // No walls - go straight
 }
 
+
+struct SensorReadings {
+  float dF, dL, dR;
+};
+
+SensorReadings getAveragedSensorReadings() {
+  const int NUM_SAMPLES = 3;
+  float sumF = 0, sumL = 0, sumR = 0;
+  
+  for (int i = 0; i < NUM_SAMPLES; i++) {
+    sumF += usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
+    sumL += usReadCM(US_LEFT_TRIG_PIN,  US_LEFT_ECHO_PIN);
+    sumR += usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+    
+    if (i < NUM_SAMPLES - 1) delay(10); // Small delay between readings
+  }
+  
+  return {sumF / NUM_SAMPLES, sumL / NUM_SAMPLES, sumR / NUM_SAMPLES};
+}
+
+
 // --- NEW ENCODER-BASED PIVOT FUNCTION ---
 void Pivot90(bool pivotLeft) {
   resetEncoders();  // Start counting from zero
@@ -618,11 +639,19 @@ void Pivot90(bool pivotLeft) {
 // -----------------------------------------
 
 
+
 void wall_following_step(){
-  float dF = usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
-  float dL = usReadCM(US_LEFT_TRIG_PIN,  US_LEFT_ECHO_PIN);
-  float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
-  Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
+
+
+  SensorReadings readings = getAveragedSensorReadings();
+  float dF = readings.dF;
+  float dL = readings.dL;
+  float dR = readings.dR;
+  
+  // float dF = usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
+  // float dL = usReadCM(US_LEFT_TRIG_PIN,  US_LEFT_ECHO_PIN);
+  // float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+  // Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
 
   // NEW: Initial startup phase - only go forward
   if (!startupComplete) {
