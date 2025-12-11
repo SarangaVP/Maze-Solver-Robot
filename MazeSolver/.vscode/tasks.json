@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build (PlatformIO)",
+      "type": "shell",
+      "command": "${workspaceFolder}/MazeSolver/build.ps1",
+      "args": ["-action", "build"],
+      "presentation": { "echo": true, "reveal": "always", "panel": "shared" },
+      "group": { "kind": "build", "isDefault": true
+      }
+    },
+    {
+      "label": "Clean (PlatformIO)",
+      "type": "shell",
+      "command": "${workspaceFolder}/MazeSolver/build.ps1",
+      "args": ["-action", "clean"],
+      "presentation": { "echo": true, "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Upload (auto)",
+      "type": "shell",
+      "command": "${workspaceFolder}/MazeSolver/build.ps1",
+      "args": ["-action", "upload"],
+      "presentation": { "echo": true, "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "Upload (COM)",
+      "type": "shell",
+      "command": "${workspaceFolder}/MazeSolver/build.ps1",
+      "args": ["-action", "upload", "-port", "COM3"],
+      "presentation": { "echo": true, "reveal": "always", "panel": "shared" }
+    }
+  ]
+}

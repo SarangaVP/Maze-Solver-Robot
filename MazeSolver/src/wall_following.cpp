@@ -1,515 +1,309 @@
 #include <Arduino.h>
-#include "modes.h"
-#include "config.h"
+#include <EEPROM.h>  // [NEW] Required for Memory
+#include "../include/modes.h"
+#include "../include/config.h"
 
 // ==================================================================================
-// [NEW] ENCODER SETTINGS (Arduino Mega 2560)
+// 1. MOTOR DRIVER SETTINGS (Fallback if not in config.h)
 // ==================================================================================
-// Using pins 18, 19, 20, 21 allows for 4x hardware interrupts (High Precision)
-const int LEFT_ENC_A = 18;
-const int LEFT_ENC_B = 19;
-const int RIGHT_ENC_A = 20;
-const int RIGHT_ENC_B = 21;
+#define PIN_L_RPWM 5
+#define PIN_L_LPWM 6
+#define PIN_L_EN   7
+#define PIN_R_RPWM 9
+#define PIN_R_LPWM 10
+#define PIN_R_EN   8
 
-// Volatile is required because these change inside Interrupts
+// ==================================================================================
+// 2. TUNING & SPEED SETTINGS (CHANGE THESE TO ADJUST SPEED)
+// ==================================================================================
+// [SPEED CONTROL]
+// Reduce BASE_PWM to 60 or 50 if the robot is too fast.
+// Minimum practical speed is usually around 45-50.
+const int BASE_PWM = 70; 
+
+// [TURN CALIBRATION]
+// If robot turns TOO FAR (>90 deg) -> DECREASE this number (e.g. 850)
+// If robot turns TOO SHORT (<90 deg) -> INCREASE this number (e.g. 950)
+const long ARC_TICKS_FOR_90 = 900;    
+const long PIVOT_TICKS_FOR_90 = 450; 
+
+const float TICKS_PER_CM = 30.0f;     
+const unsigned long MOVE_TIMEOUT_MS = 3000; 
+
+// PID Gains (Steering Sensitivity)
+const float KP_CENTER = 6.0f;
+const float KP_SIDE = 7.0f;
+const float WALL_THRESHOLD = 20.0f; // Dist > 20cm means "Open"
+
+// ==================================================================================
+// 3. GLOBAL VARIABLES
+// ==================================================================================
 volatile long leftCount = 0;
 volatile long rightCount = 0;
 
-// [IMPORTANT] CALIBRATION REQUIRED
-// You must test these numbers!
-// 1. Mark a line on floor.
-// 2. Drive manually for 1 meter. Check Serial monitor for count. Divide by 100.
-const float TICKS_PER_CM = 30.0f;  // EXAMPLE VALUE (Replace after testing)
+// Maze Memory
+char path[100];        
+int pathLength = 0;    
+int playbackIndex = 0; 
+bool learningMode = true; 
+bool isFinished = false;  
 
-// 1. Mark an angle.
-// 2. Make robot spin 360 degrees. Divide count by 4 to get 90 degrees.
-const long TICKS_FOR_90_DEG = 450; // EXAMPLE VALUE (Replace after testing)
 // ==================================================================================
+// 4. MOTOR & INTERRUPT FUNCTIONS
+// ==================================================================================
+void isr_LeftA() { if (digitalRead(LEFT_ENC_A_PIN) == digitalRead(LEFT_ENC_B_PIN)) leftCount++; else leftCount--; }
+void isr_LeftB() { if (digitalRead(LEFT_ENC_A_PIN) != digitalRead(LEFT_ENC_B_PIN)) leftCount++; else leftCount--; }
+void isr_RightA() { if (digitalRead(RIGHT_ENC_A_PIN) == digitalRead(RIGHT_ENC_B_PIN)) rightCount++; else rightCount--; }
+void isr_RightB() { if (digitalRead(RIGHT_ENC_A_PIN) != digitalRead(RIGHT_ENC_B_PIN)) rightCount++; else rightCount--; }
 
-
-// Minimal IR support for bridge detection (wall mode)
-static void wf_irInitOnce() {
-  static bool inited = false; if (inited) return; inited = true;
-  pinMode(IR_LED_ENABLE_PIN, OUTPUT);
-  digitalWrite(IR_LED_ENABLE_PIN, HIGH);
-  for (int i = 0; i < IR_SENSOR_COUNT; i++) {
-    pinMode(IR_SENSOR_PINS[i], INPUT);
-  }
-}
-
-static uint8_t wf_readIRSensors() {
-  uint8_t s = 0;
-  for (int i = 0; i < IR_SENSOR_COUNT; i++) {
-    if (digitalRead(IR_SENSOR_PINS[i]) == LOW) s |= (1 << i);
-  }
-  return s;
-}
-
-// Ultrasonic pins
-#define US_FRONT_TRIG_PIN   46
-#define US_FRONT_ECHO_PIN   47
-#define US_LEFT_TRIG_PIN    42
-#define US_LEFT_ECHO_PIN    43
-#define US_RIGHT_TRIG_PIN   44
-#define US_RIGHT_ECHO_PIN   45
-
-// PWM pins
-const uint8_t L_RPWM = 5;   // left forward
-const uint8_t L_LPWM = 6;   // left reverse
-const uint8_t R_RPWM = 9;   // right forward
-const uint8_t R_LPWM = 10;  // right reverse
-
-// Shared enable control
-const uint8_t L_EN = 7;     // both boards' L_EN lines
-const uint8_t R_EN = 8;     // both boards' R_EN lines
-
-// Tuning
-const int   BASE_PWM         = 70;   // nominal forward speed
-const int   BASE_PWM_MIN     = 55;   // min speed when slowing
-const float KP_SIDE          = 7.0f; // gain when following single wall
-const float KP_CENTER        = 6.0f; // gain when centering (dR - dL)
-const int   MAX_STEER_PWM    = 50;   // steering clamp
-const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only
-const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-only
-const float FRONT_STOP_CM    = 7.0f; // pivot if closer than this
-const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
-const float WALL_PRESENT_CM  = 15.0f; // consider a wall "present" if < this
-const int   BACKUP_PWM       = -70;  // reverse speed
-
-// [CHANGED] Delays are replaced by Encoder Logic, but we keep Nudge for non-critical moves
-const uint16_t NUDGE_MS       = 100;
-const int   PIVOT_PWM         = 80;   // Speed during spot turns
-
-const float WALL_FOLLOW_CM   = 25.0f;
-
-const bool HAND_RULE_RIGHT = false;
-const bool HAND_RULE_LEFT = true;
-const float OPEN_CHECK_CM = WALL_PRESENT_CM;
-
-const uint16_t LOOP_DT_MS    = 30;
-
-static unsigned long ignoreTurnUntil = 0;
-const unsigned long TURN_IGNORE_MS = 300;
-
-static unsigned long startTime = 0;
-const unsigned long STARTUP_FORWARD_TIME = 900;
-static bool startupComplete = false;
-
-#define DEBUG 1 // Set to 1 to see encoder counts in Serial Monitor
-
-// Motor helpers
 void MotorInit() {
-  pinMode(L_RPWM, OUTPUT); pinMode(L_LPWM, OUTPUT);
-  pinMode(R_RPWM, OUTPUT); pinMode(R_LPWM, OUTPUT);
-  pinMode(L_EN, OUTPUT);   pinMode(R_EN, OUTPUT);
-  digitalWrite(L_EN, HIGH);
-  digitalWrite(R_EN, HIGH);
+  pinMode(PIN_L_RPWM, OUTPUT); pinMode(PIN_L_LPWM, OUTPUT);
+  pinMode(PIN_R_RPWM, OUTPUT); pinMode(PIN_R_LPWM, OUTPUT);
+  pinMode(PIN_L_EN, OUTPUT);   pinMode(PIN_R_EN, OUTPUT);
+  digitalWrite(PIN_L_EN, HIGH); digitalWrite(PIN_R_EN, HIGH);
 }
 
-inline void DriveLeftMotor(int pwm) {
-  pwm = constrain(pwm, -255, 255);
-  if (pwm >= 0) { analogWrite(L_RPWM, pwm); analogWrite(L_LPWM, 0); }
-  else         { analogWrite(L_RPWM, 0);   analogWrite(L_LPWM, -pwm); }
-}
-
-inline void DriveRightMotor(int pwm) {
-  pwm = constrain(pwm, -255, 255);
-  if (pwm >= 0) { analogWrite(R_RPWM, pwm); analogWrite(R_LPWM, 0); }
-  else         { analogWrite(R_RPWM, 0);   analogWrite(R_LPWM, -pwm); }
-}
-
-inline void MotorDrive(int leftPWM, int rightPWM) {
-  DriveLeftMotor(leftPWM);
-  DriveRightMotor(rightPWM);
-}
-
-inline void MotorStop() { MotorDrive(0, 0); }
-
-// ==================================================================================
-// [NEW] INTERRUPT SERVICE ROUTINES
-// These run automatically in background whenever wheels move
-// ==================================================================================
-void isr_LeftA() {
-  if (digitalRead(LEFT_ENC_A) == digitalRead(LEFT_ENC_B)) leftCount++; else leftCount--;
-}
-void isr_LeftB() {
-  if (digitalRead(LEFT_ENC_A) != digitalRead(LEFT_ENC_B)) leftCount++; else leftCount--;
-}
-void isr_RightA() {
-  if (digitalRead(RIGHT_ENC_A) == digitalRead(RIGHT_ENC_B)) rightCount++; else rightCount--;
-}
-void isr_RightB() {
-  if (digitalRead(RIGHT_ENC_A) != digitalRead(RIGHT_ENC_B)) rightCount++; else rightCount--;
-}
-
-// ==================================================================================
-// [NEW] PRECISE MOVEMENT FUNCTIONS
-// These functions replace "delay()" with "wait for count"
-// ==================================================================================
-
-// 1. Move Straight a specific distance (cm)
-//    Blocks execution until done.
-void moveStraightEnc(float cm, int pwm) {
-  long targetTicks = abs(cm * TICKS_PER_CM);
+void MotorDrive(int leftPWM, int rightPWM) {
+  leftPWM = constrain(leftPWM, -255, 255);
+  rightPWM = constrain(rightPWM, -255, 255);
   
-  // Reset Encoders
-  noInterrupts(); leftCount = 0; rightCount = 0; interrupts();
-
-  MotorDrive(pwm, pwm);
-
-  // Wait until distance reached
-  // (We use average of both wheels)
-  while( (abs(leftCount) + abs(rightCount)) / 2 < targetTicks ) {
-    // Optional: Add basic straight-line correction here if needed
-    delay(1); 
-  }
-
-  MotorStop();
+  if (leftPWM >= 0) { analogWrite(PIN_L_RPWM, leftPWM); analogWrite(PIN_L_LPWM, 0); }
+  else { analogWrite(PIN_L_RPWM, 0); analogWrite(PIN_L_LPWM, -leftPWM); }
+  
+  if (rightPWM >= 0) { analogWrite(PIN_R_RPWM, rightPWM); analogWrite(PIN_R_LPWM, 0); }
+  else { analogWrite(PIN_R_RPWM, 0); analogWrite(PIN_R_LPWM, -rightPWM); }
 }
 
-// 2. Turn in Place (Spot Turn)
-//    angle: 90, -90, 180, etc.
-void turnSpotEnc(int angle) {
-//   // Calculate how many ticks needed. 
-//   // abs(angle) allows us to pass negative numbers (though we usually handle direction manually)
-//   long targetTicks = (TICKS_FOR_90_DEG * abs(angle)) / 90;
+void MotorStop() { MotorDrive(0,0); }
 
-//   // Reset Encoders
-//   noInterrupts(); leftCount = 0; rightCount = 0; interrupts();
-
-//   // Determine direction
-//   if (angle > 0) {
-//     // Right Turn: Left Fwd, Right Rev
-//     MotorDrive(PIVOT_PWM, -PIVOT_PWM);
-//   } else {
-//     // Left Turn: Left Rev, Right Fwd
-//     MotorDrive(-PIVOT_PWM, PIVOT_PWM);
-//   }
-
-//   // Wait until we have spun enough
-//   // We check ONE wheel or AVERAGE of both. Here checking Left wheel magnitude.
-//   while (abs(leftCount) < targetTicks) {
-//     delay(1);
-//   }
-
-//   MotorStop();
-//   delay(100); // Short pause to let robot settle
-// }
-
-// [NEW] SMOOTH ARC TURN
-// angle: Positive = Right Turn, Negative = Left Turn
-// outerSpeed: Fast wheel speed (e.g., 100)
-// innerSpeed: Slow wheel speed (e.g., 20 or 0). 
-//             If 0, it does a "Swing Turn" (pivot on one wheel).
-//             If >0, it does a Wide Arc.
-void turnArcEnc(int angle, int outerSpeed, int innerSpeed) {
-  
-  // DIFFERENT CALIBRATION: An arc turn requires the outer wheel to travel further 
-  // than a pivot turn. Usually about 2x the distance.
-  // YOU MUST TUNE THIS VALUE!
-  const long ARC_TICKS_FOR_90 = 900; // Start with double your PIVOT ticks
-  
-  long targetTicks = (ARC_TICKS_FOR_90 * abs(angle)) / 90;
-
-  // Reset Encoders
-  noInterrupts(); leftCount = 0; rightCount = 0; interrupts();
-
-  // Determine Direction
-  if (angle > 0) {
-    // --- RIGHT TURN ---
-    // Left wheel is OUTER (Fast), Right wheel is INNER (Slow)
-    MotorDrive(outerSpeed, innerSpeed);
-    
-    // Monitor the OUTER wheel (Left) because it moves the most
-    while (abs(leftCount) < targetTicks) {
-      delay(1);
-    }
-  } else {
-    // --- LEFT TURN ---
-    // Right wheel is OUTER (Fast), Left wheel is INNER (Slow)
-    MotorDrive(innerSpeed, outerSpeed);
-    
-    // Monitor the OUTER wheel (Right)
-    while (abs(rightCount) < targetTicks) {
-      delay(1);
-    }
-  }
-
-  MotorStop();
-  delay(50); // Small settle time
-}
-// ==================================================================================
-
-
-// Ultrasonic helpers
-float usPulseCM(uint8_t trig, uint8_t echo) {
+float usReadCM(uint8_t trig, uint8_t echo) {
   digitalWrite(trig, LOW); delayMicroseconds(2);
   digitalWrite(trig, HIGH); delayMicroseconds(10);
   digitalWrite(trig, LOW);
-  unsigned long dur = pulseIn(echo, HIGH, 30000UL);
-  if (dur == 0) return 400.0f;
+  unsigned long dur = pulseIn(echo, HIGH, 25000UL);
+  if (dur == 0) return 100.0f;
   return dur / 58.2f;
 }
 
-float usReadCM(uint8_t trig, uint8_t echo) {
-  return usPulseCM(trig, echo);
+// Minimal IR support
+static uint8_t wf_readIRSensors() {
+  uint8_t s = 0;
+  for (int i = 0; i < IR_SENSOR_COUNT; i++) if (digitalRead(IR_SENSOR_PINS[i]) == LOW) s |= (1 << i);
+  return s;
 }
 
-// Behavior 
-enum FollowMode { MODE_CENTER, MODE_LEFT, MODE_RIGHT };
-
-FollowMode decideMode(float dL, float dR) {
-  bool leftPresent  = dL < WALL_PRESENT_CM;
-  bool rightPresent = dR < WALL_PRESENT_CM;
-  bool leftFollow   = dL < WALL_FOLLOW_CM;
-  bool rightFollow  = dR < WALL_FOLLOW_CM;
-
-  if (leftPresent && rightPresent) return MODE_CENTER;
-  if (leftFollow)  return MODE_LEFT;
-  if (rightFollow) return MODE_RIGHT;
-  return MODE_CENTER;
+// ==================================================================================
+// 5. EEPROM MEMORY FUNCTIONS (Save & Load)
+// ==================================================================================
+void savePathToMemory() {
+  // Address 0 stores how many turns we made
+  EEPROM.write(0, pathLength);
+  
+  // Store the path letters ('L', 'R', 'S') starting at address 1
+  for (int i = 0; i < pathLength; i++) {
+    EEPROM.write(i + 1, path[i]);
+  }
+  Serial.println("Path Saved to EEPROM!");
 }
 
-
-void wall_following_step() {
-  float dF = usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
-  float dL = usReadCM(US_LEFT_TRIG_PIN,  US_LEFT_ECHO_PIN);
-  float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
-  // Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
-
-  if (!startupComplete) {
-    if (millis() - startTime < STARTUP_FORWARD_TIME) {
-      if (dF > FRONT_STOP_CM) {
-        MotorDrive(BASE_PWM, BASE_PWM);
-        return;
-      } else {
-        startupComplete = true;
-      }
-    } else {
-      startupComplete = true;
-    }
+void loadPathFromMemory() {
+  pathLength = EEPROM.read(0); // Read the length
+  
+  Serial.print("Loading Path: ");
+  for (int i = 0; i < pathLength; i++) {
+    path[i] = (char)EEPROM.read(i + 1);
+    Serial.print(path[i]);
   }
-
-  // Bridge line detection
-  {
-    if (millis() - startTime > 3000) {
-      static uint8_t hit = 0;
-      uint8_t s = wf_readIRSensors();
-      uint8_t totalwhite = 0;
-      for (int i = 0; i < 8; i++) totalwhite += ((s >> i) & 0x01);
-      bool mixed = (totalwhite >= 1 && totalwhite <= 8);
-      const uint8_t REQUIRED = 3;
-      if (mixed) { if (hit < REQUIRED) hit++; } else { hit = 0; }
-
-      if (hit >= REQUIRED) {
-        extern volatile bool g_requestLineMode;
-        MotorStop();
-        delay(2000);
-        
-        // [CHANGED] Use encoder to "jump" the line precisely (e.g., 15cm)
-        moveStraightEnc(15.0, 80); 
-        
-        MotorStop();
-        g_requestLineMode = true;
-        hit = 0;
-        return;
-      }
-    }
-  }
-
-  // Hand rule turning logic
-  bool rightOpen = (dR >= OPEN_CHECK_CM);
-  bool leftOpen = (dL >= OPEN_CHECK_CM);
-  bool frontOpen = (dF >= OPEN_CHECK_CM);
-
-  // // [CHANGED] Turning Logic now uses turnSpotEnc()
-  // if (millis() >= ignoreTurnUntil && startupComplete) {
-  //   if (HAND_RULE_LEFT) {
-  //     if (leftOpen && frontOpen) {
-  //       // [CHANGED] Precise sequence: Nudge -> Turn 90 -> Nudge
-  //       moveStraightEnc(10.0, 60); // Nudge forward 10cm to center in junction
-  //       turnSpotEnc(-90);          // Turn Left 90 (Negative)
-  //       moveStraightEnc(5.0, 60);  // Clear the turn
-  //       ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-  //       return;
-  //     } else if (rightOpen && frontOpen && !leftOpen) {
-  //       // [CHANGED] Precise Right Turn
-  //       moveStraightEnc(10.0, 60); 
-  //       turnSpotEnc(90);           // Turn Right 90 (Positive)
-  //       moveStraightEnc(5.0, 60);
-  //       ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-  //       return;
-  //     }
-      
-  //   } else if (HAND_RULE_RIGHT) {
-  //     if (rightOpen && frontOpen) {
-  //       moveStraightEnc(10.0, 60);
-  //       turnSpotEnc(90);
-  //       moveStraightEnc(5.0, 60);
-  //       ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-  //       return;
-  //     } else if (leftOpen && frontOpen && !rightOpen) {
-  //       moveStraightEnc(10.0, 60);
-  //       turnSpotEnc(-90);
-  //       moveStraightEnc(5.0, 60);
-  //       ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-  //       return;
-  //     }
-  //   }
-  // }
-
-  // Check if we just turned: ignore temporarily
-  if (millis() >= ignoreTurnUntil && startupComplete) {
-    
-    // --- LEFT HAND RULE ---
-    if (HAND_RULE_LEFT) {
-      if (leftOpen && frontOpen) {
-        // [CHANGED] Smooth Left Turn
-        moveStraightEnc(4.0, 60);       // Smaller Nudge (was 10.0)
-        turnArcEnc(-90, 100, 30);       // Smooth Arc (Left is inner/slow)
-        moveStraightEnc(5.0, 60);       // Move clear of corner
-        ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-        return;
-      } else if (rightOpen && frontOpen && !leftOpen) {
-        // [CHANGED] Smooth Right Turn
-        moveStraightEnc(4.0, 60);       // Smaller Nudge
-        turnArcEnc(90, 100, 30);        // Smooth Arc (Right is inner/slow)
-        moveStraightEnc(5.0, 60);
-        ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-        return;
-      }
-    
-    // --- RIGHT HAND RULE ---
-    } else if (HAND_RULE_RIGHT) {
-      if (rightOpen && frontOpen) {
-        // Smooth Right
-        moveStraightEnc(4.0, 60);
-        turnArcEnc(90, 100, 30);
-        moveStraightEnc(5.0, 60);
-        ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-        return;
-      } else if (leftOpen && frontOpen && !rightOpen) {
-        // Smooth Left
-        moveStraightEnc(4.0, 60);
-        turnArcEnc(-90, 100, 30);
-        moveStraightEnc(5.0, 60);
-        ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-        return;
-      }
-    }
-  }
-  // Front obstacle handling (Dead End)
-  if (dF < FRONT_STOP_CM) {
-    if (!rightOpen && !leftOpen) {
-      // [CHANGED] Dead End handling
-      MotorStop();
-      delay(200);
-      
-      // Backup 5cm
-      moveStraightEnc(5.0, -60); // Negative PWM for reverse
-      
-      // Spin 180 degrees
-      turnSpotEnc(180);
-      
-      ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-      return;
-    }
-
-    // Pivot logic for corners
-    bool pivotLeft;
-    if (HAND_RULE_LEFT) pivotLeft = leftOpen || !rightOpen;
-    else pivotLeft = !rightOpen && leftOpen;
-
-    // [CHANGED] Corner turning
-    if (pivotLeft) turnSpotEnc(-90);
-    else turnSpotEnc(90);
-
-    moveStraightEnc(5.0, 60);
-    ignoreTurnUntil = millis() + TURN_IGNORE_MS;
-    return;
-  }
-
-  // Wall Following Logic (Same as before - P controller)
-  int base = BASE_PWM;
-  if (dF < FRONT_SLOW_CM) {
-    int reduce = (int)((FRONT_SLOW_CM - dF) * 3.0f);
-    base = max(BASE_PWM_MIN, BASE_PWM - reduce);
-  }
-
-  static FollowMode lastMode = MODE_CENTER;
-  FollowMode mode = decideMode(dL, dR);
-
-  bool leftPresent  = dL < WALL_PRESENT_CM;
-  bool rightPresent = dR < WALL_PRESENT_CM;
-  bool leftFollow   = dL < WALL_FOLLOW_CM;
-  bool rightFollow  = dR < WALL_FOLLOW_CM;
-
-  if (!leftFollow && !rightFollow && lastMode != MODE_CENTER) {
-    mode = lastMode;
-  }
-  lastMode = mode;
-
-  int steer = 0;
-
-  if (mode == MODE_CENTER && leftPresent && rightPresent) {
-    float err = (dL - dR);
-    steer = (int)(KP_CENTER * err);
-  } else if (mode == MODE_LEFT && leftFollow) {
-    float err = (dL - TARGET_LEFT_CM);
-    steer = -(int)(KP_SIDE * err);
-  } else if (mode == MODE_RIGHT && rightFollow) {
-    float err = (TARGET_RIGHT_CM - dR);
-    steer = (int)(KP_SIDE * err);
-  } else {
-    steer = 0;
-  }
-
-  steer = constrain(steer, -MAX_STEER_PWM, MAX_STEER_PWM);
-  int leftPWM  = base - steer;
-  int rightPWM = base + steer;
-
-  #if DEBUG
-    // [NEW] Debug encoders
-    static uint32_t t0 = 0;
-    if (millis() - t0 > 500) {
-      t0 = millis();
-      Serial.print("L_CNT: "); Serial.print(leftCount);
-      Serial.print(" R_CNT: "); Serial.println(rightCount);
-    }
-  #endif
-
-  MotorDrive(leftPWM, rightPWM);
+  Serial.println(" [DONE]");
 }
 
+// ==================================================================================
+// 6. PRECISE MOVEMENT
+// ==================================================================================
+void moveStraightEnc(float cm, int pwm) {
+  long targetTicks = abs(cm * TICKS_PER_CM);
+  noInterrupts(); leftCount = 0; rightCount = 0; interrupts();
+  unsigned long tStart = millis();
+  MotorDrive(pwm, pwm);
+  while( (abs(leftCount) + abs(rightCount)) / 2 < targetTicks ) {
+    if (millis() - tStart > MOVE_TIMEOUT_MS) break;
+    delay(1); 
+  }
+  MotorStop();
+}
+
+void turnArcEnc(int angle, int outerSpeed, int innerSpeed) {
+  long targetTicks = (ARC_TICKS_FOR_90 * abs(angle)) / 90;
+  noInterrupts(); leftCount = 0; rightCount = 0; interrupts();
+  unsigned long tStart = millis();
+  
+  if (angle > 0) { // Right
+    MotorDrive(outerSpeed, innerSpeed); 
+    while (abs(leftCount) < targetTicks) { 
+        if (millis() - tStart > MOVE_TIMEOUT_MS) break; 
+        delay(1);
+    }
+  } else { // Left
+    MotorDrive(innerSpeed, outerSpeed);
+    while (abs(rightCount) < targetTicks) { 
+        if (millis() - tStart > MOVE_TIMEOUT_MS) break; 
+        delay(1);
+    }
+  }
+  MotorStop(); delay(50);
+}
+
+void turnSpotEnc(int angle) {
+  long targetTicks = (PIVOT_TICKS_FOR_90 * abs(angle)) / 90;
+  noInterrupts(); leftCount = 0; rightCount = 0; interrupts();
+  unsigned long tStart = millis();
+  if (angle > 0) MotorDrive(80, -80); else MotorDrive(-80, 80);
+  while (abs(leftCount) < targetTicks) {
+    if (millis() - tStart > MOVE_TIMEOUT_MS) break; 
+    delay(1);
+  }
+  MotorStop(); delay(100);
+}
+
+// ==================================================================================
+// 7. MAZE LOGIC
+// ==================================================================================
+void simplifyPath() {
+  if (pathLength < 3 || path[pathLength - 2] != 'B') return;
+  char root = path[pathLength - 3];
+  char turn = path[pathLength - 1];
+  char newMove = '?';
+
+  if (root == 'L' && turn == 'L') newMove = 'S';
+  else if (root == 'L' && turn == 'S') newMove = 'R';
+  else if (root == 'R' && turn == 'L') newMove = 'B';
+  else if (root == 'S' && turn == 'L') newMove = 'R';
+  else if (root == 'S' && turn == 'S') newMove = 'B';
+  else if (root == 'L' && turn == 'R') newMove = 'B';
+
+  if (newMove != '?') {
+    path[pathLength - 3] = newMove;
+    pathLength -= 2; 
+  }
+}
+
+// ==================================================================================
+// 8. SETUP LOOP
+// ==================================================================================
 void wall_following_setup() {
   MotorInit();
+  configurePins(); // From config.h
+  
+  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_A_PIN), isr_LeftA, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_B_PIN), isr_LeftB, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_A_PIN), isr_RightA, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_B_PIN), isr_RightB, CHANGE);
+  
+  Serial.begin(9600);
+  delay(100); 
 
-  pinMode(US_FRONT_TRIG_PIN, OUTPUT); pinMode(US_FRONT_ECHO_PIN, INPUT);
-  pinMode(US_LEFT_TRIG_PIN,  OUTPUT); pinMode(US_LEFT_ECHO_PIN,  INPUT);
-  pinMode(US_RIGHT_TRIG_PIN, OUTPUT); pinMode(US_RIGHT_ECHO_PIN, INPUT);
-
-  // [NEW] Setup Encoders
-  pinMode(LEFT_ENC_A, INPUT_PULLUP);
-  pinMode(LEFT_ENC_B, INPUT_PULLUP);
-  pinMode(RIGHT_ENC_A, INPUT_PULLUP);
-  pinMode(RIGHT_ENC_B, INPUT_PULLUP);
-
-  // Attach Interrupts (Mega 2560 specific syntax)
-  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_A), isr_LeftA, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_B), isr_LeftB, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_A), isr_RightA, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_B), isr_RightB, CHANGE);
-
-  wf_irInitOnce();
-
-  startTime = millis();
-  startupComplete = false;
-
-  pinMode(LED_BUILTIN, OUTPUT);
-  for (int i = 0; i < 2; i++) {
-    digitalWrite(LED_BUILTIN, HIGH); delay(120);
-    digitalWrite(LED_BUILTIN, LOW);  delay(120);
+  // --- CHECK MODE SWITCHES ---
+  if (SW_MAP_PRESSED()) {
+    learningMode = true;
+    Serial.println("Mode: MAPPING (Left Hand Rule)");
+    // Reset path just in case
+    pathLength = 0; 
+  } 
+  else if (SW_FAST_PRESSED()) {
+    learningMode = false;
+    Serial.println("Mode: FAST RUN (Loading Memory...)");
+    loadPathFromMemory(); // [NEW] Load path from EEPROM
+  } 
+  else {
+    learningMode = true; // Default
   }
 
-  Serial.begin(9600);
+  // Blink Ready
+  pinMode(LED_BUILTIN, OUTPUT);
+  for(int i=0; i<3; i++) { digitalWrite(LED_BUILTIN, HIGH); delay(100); digitalWrite(LED_BUILTIN, LOW); delay(100); }
+}
+
+// ==================================================================================
+// 9. MAIN LOOP
+// ==================================================================================
+void wall_following_step() {
+  if (isFinished) { MotorStop(); return; } 
+
+  // Read Sensors
+  float dL = usReadCM(US_LEFT_TRIG_PIN, US_LEFT_ECHO_PIN);
+  float dF = usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
+  float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+
+  bool leftOpen = (dL > WALL_THRESHOLD);
+  bool rightOpen = (dR > WALL_THRESHOLD);
+  bool frontOpen = (dF > WALL_THRESHOLD);
+
+  // INTERSECTION CHECK
+  if (leftOpen || rightOpen || (!leftOpen && !rightOpen && !frontOpen)) {
+    
+    // 1. Stop and Center
+    MotorStop(); delay(100);
+    moveStraightEnc(4.0, 60); // Nudge
+    MotorStop();
+    
+    // 2. Re-read for precision
+    dL = usReadCM(US_LEFT_TRIG_PIN, US_LEFT_ECHO_PIN);
+    dF = usReadCM(US_FRONT_TRIG_PIN, US_FRONT_ECHO_PIN);
+    dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+    leftOpen = (dL > WALL_THRESHOLD);
+    rightOpen = (dR > WALL_THRESHOLD);
+    frontOpen = (dF > WALL_THRESHOLD);
+
+    // 3. CHECK FINISH LINE
+    if (leftOpen && rightOpen && frontOpen) { 
+      isFinished = true; 
+      MotorStop();
+      if (learningMode) {
+        savePathToMemory(); // [NEW] Save path when finished exploring
+      }
+      // Blink Long to indicate Success
+      digitalWrite(LED_BUILTIN, HIGH); delay(1000); digitalWrite(LED_BUILTIN, LOW);
+      return; 
+    }
+
+    // 4. DECIDE DIRECTION
+    char dir = 'X';
+    if (learningMode) {
+      // Left Hand Rule
+      if (leftOpen)       dir = 'L';
+      else if (frontOpen) dir = 'S';
+      else if (rightOpen) dir = 'R';
+      else                dir = 'B';
+      
+      path[pathLength] = dir; pathLength++;
+      if (dir == 'B') simplifyPath();
+    } else {
+      // Fast Mode (Memory)
+      dir = path[playbackIndex]; playbackIndex++;
+    }
+
+    // 5. EXECUTE TURN (Adjust Speed Here!)
+    // Syntax: turnArcEnc(Angle, OuterSpeed, InnerSpeed)
+    
+    if (dir == 'L')      turnArcEnc(-90, 90, 20); // Lower 100/30 to slow down turns
+    else if (dir == 'R') turnArcEnc(90, 90, 20);  // Lower 100/30 to slow down turns
+    else if (dir == 'B') turnSpotEnc(180);         // Uses PIVOT_PWM defined earlier
+    else if (dir == 'S') moveStraightEnc(10.0, 60);// Move past intersection
+    
+  } else {
+    // WALL FOLLOWING (PID)
+    float error = 0;
+    if (dL < 20 && dR < 20) {
+      error = dL - dR; 
+      MotorDrive(BASE_PWM - (error * KP_CENTER), BASE_PWM + (error * KP_CENTER));
+    } else if (dL < 20) {
+      error = dL - 6.3; 
+      MotorDrive(BASE_PWM - (error * KP_SIDE), BASE_PWM + (error * KP_SIDE));
+    } else if (dR < 20) {
+      error = 6.3 - dR; 
+      MotorDrive(BASE_PWM + (error * KP_SIDE), BASE_PWM - (error * KP_SIDE)); 
+    } else {
+      MotorDrive(BASE_PWM, BASE_PWM);
+    }
+  }
 }
