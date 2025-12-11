@@ -500,13 +500,13 @@ const float WALL_PRESENT_CM  = 15.0f; // consider a wall "present" if < this
 const int   BACKUP_PWM        = -70;   // reverse speed
 const uint16_t BACKUP_MS      = 960;   // reverse time
 const uint16_t PIVOT_MS       = 480;   // spin time after backup (Original time-based value)
-const uint16_t NUDGE_MS       = 100;   // forward settle after pivot 100
+const uint16_t NUDGE_MS       = 80;   // forward settle after pivot 100
 const int   PIVOT_PWM         = 80;    // pivot speed (±)
 
 // --- NEW ENCODER CONSTANT ---
 // *** REPLACE 300 WITH YOUR CALIBRATED VALUE ***
-const long ENCODER_COUNTS_PER_90_DEG_LEFT = 260;   // For left turns  270
-const long ENCODER_COUNTS_PER_90_DEG_RIGHT = 250;  // For right turns (adjust this value down) 250
+const long ENCODER_COUNTS_PER_90_DEG_LEFT = 265;   // For left turns  270
+const long ENCODER_COUNTS_PER_90_DEG_RIGHT = 245;  // For right turns (adjust this value down) 250
 
 const float WALL_FOLLOW_CM   = 25.0f;
 
@@ -609,6 +609,8 @@ SensorReadings getAveragedSensorReadings() {
 
 // --- NEW ENCODER-BASED PIVOT FUNCTION ---
 void Pivot90(bool pivotLeft) {
+  // MotorStop(); //added
+  // delay(100); //added
   resetEncoders();  // Start counting from zero
 
   // Set motor speeds and direction for pivot
@@ -707,7 +709,7 @@ void wall_following_step(){
       if (leftOpen && frontOpen) {
         // Both left and front open - choose LEFT (hand rule priority)
         MotorDrive(60, 60);
-        delay(900); //800
+        delay(800); //800
         Pivot90(true); // *** ENCODER-BASED PIVOT LEFT ***
         MotorDrive(80, 80);
         delay(NUDGE_MS);
@@ -716,7 +718,7 @@ void wall_following_step(){
       } else if (rightOpen && frontOpen && !leftOpen) {
         // Right and front open, but left blocked - choose RIGHT (since can't go left)
         MotorDrive(60, 60);
-        delay(900); //800
+        delay(800); //800
         Pivot90(false); // *** ENCODER-BASED PIVOT RIGHT ***
         MotorDrive(80, 80);
         delay(NUDGE_MS);
@@ -805,25 +807,46 @@ void wall_following_step(){
   lastMode = mode;
 
   int steer = 0;
+  // new
+  bool shouldSteer = (millis() >= ignoreTurnUntil);
   
-  if (mode == MODE_CENTER && leftPresent && rightPresent){
-    // Both walls present - center between them
-    float err = (dL - dR);  // Positive = closer to right, negative = closer to left
-    steer = (int)(KP_CENTER * err);
-    
-  } else if (mode == MODE_LEFT && leftFollow){
-    // Left wall following - maintain target distance
-    float err = (dL - TARGET_LEFT_CM);  // Positive = too far, negative = too close
-    steer = -(int)(KP_SIDE * err);      // Negative steer = turn left toward wall
-    
-  } else if (mode == MODE_RIGHT && rightFollow){
-    // Right wall following - maintain target distance  
-    float err = (TARGET_RIGHT_CM - dR); // Positive = too far, negative = too close
-    steer = (int)(KP_SIDE * err);       // Positive steer = turn right toward wall
-    
+  if (shouldSteer) {
+    if (mode == MODE_CENTER && leftPresent && rightPresent){
+      // Both walls present - center between them
+      float err = (dL - dR);  // Positive = closer to right, negative = closer to left
+      steer = (int)(KP_CENTER * err);
+      
+    } else if (mode == MODE_LEFT && leftFollow){
+      // Left wall following - maintain target distance
+      float err = (dL - TARGET_LEFT_CM);  // Positive = too far, negative = too close
+      steer = -(int)(KP_SIDE * err);      // Negative steer = turn left toward wall
+      
+    } else if (mode == MODE_RIGHT && rightFollow){
+      // Right wall following - maintain target distance  
+      float err = (TARGET_RIGHT_CM - dR); // Positive = too far, negative = too close
+      steer = (int)(KP_SIDE * err);       // Positive steer = turn right toward wall  
+    } 
   } else {
-    steer = 0; // No reliable wall - go straight
+    steer = 0; // During ignore period, do not steer
   }
+  // if (mode == MODE_CENTER && leftPresent && rightPresent){
+  //   // Both walls present - center between them
+  //   float err = (dL - dR);  // Positive = closer to right, negative = closer to left
+  //   steer = (int)(KP_CENTER * err);
+    
+  // } else if (mode == MODE_LEFT && leftFollow){
+  //   // Left wall following - maintain target distance
+  //   float err = (dL - TARGET_LEFT_CM);  // Positive = too far, negative = too close
+  //   steer = -(int)(KP_SIDE * err);      // Negative steer = turn left toward wall
+    
+  // } else if (mode == MODE_RIGHT && rightFollow){
+  //   // Right wall following - maintain target distance  
+  //   float err = (TARGET_RIGHT_CM - dR); // Positive = too far, negative = too close
+  //   steer = (int)(KP_SIDE * err);       // Positive steer = turn right toward wall
+    
+  // } else {
+  //   steer = 0; // No reliable wall - go straight
+  // }
 
   steer = constrain(steer, -MAX_STEER_PWM, MAX_STEER_PWM);
   int leftPWM  = base - steer;   // Negative steer reduces left motor (turns left)
