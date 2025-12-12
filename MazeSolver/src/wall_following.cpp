@@ -1044,7 +1044,7 @@
 #include "../include/config.h"
 
 // ==================== MAZE CONFIGURATION ====================
-#define MAZE_SIZE 4
+#define MAZE_SIZE 9
 #define CELL_SIZE_CM 25.0f
 #define ENCODER_COUNTS_PER_CELL 525  // Encoder counts for 25cm
 
@@ -1080,7 +1080,7 @@ const uint8_t L_EN = 7, R_EN = 8;
 // All tuning constants from original code
 const int   BASE_PWM         = 70;   // nominal forward speed
 const int   BASE_PWM_MIN     = 55;   // min speed when slowing
-const float KP_SIDE          = 2.0f; // gain when following single wall
+const float KP_SIDE          = 2.0f; // gain when following single wall 2
 const float KP_CENTER        = 6.0f; // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;   // steering clamp
 const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only
@@ -1093,7 +1093,7 @@ const uint16_t BACKUP_MS     = 960;  // reverse time
 const int   PIVOT_PWM        = 80;   // pivot speed (±)
 const uint16_t NUDGE_MS      = 80;   // forward settle after pivot
 const long ENCODER_COUNTS_PER_90_DEG_LEFT = 265;   // For left turns
-const long ENCODER_COUNTS_PER_90_DEG_RIGHT = 248;  // For right turns //245
+const long ENCODER_COUNTS_PER_90_DEG_RIGHT = 245;  // For right turns //245
 
 void MotorInit() {
   pinMode(L_RPWM, OUTPUT); pinMode(L_LPWM, OUTPUT);
@@ -1256,7 +1256,8 @@ void moveForwardOneCell() {
   resetEncoders();
   
   unsigned long lastSensorRead = 0;
-  const unsigned long SENSOR_INTERVAL = 50; // Read sensors every 50ms
+  const unsigned long SENSOR_INTERVAL = 1; // Read sensors every 50ms
+  const unsigned long CORRECT_INTERVAL = 10; // Read sensors every 50ms
   
   while (true) {
     long cL = labs(getLeftEncoderCount());
@@ -1268,7 +1269,8 @@ void moveForwardOneCell() {
     
     // Read sensors periodically for steering correction
     int steer = 0;
-    if (millis() - lastSensorRead >= SENSOR_INTERVAL) {
+    // Sensor reading interval
+    if (millis() - lastSensorRead >= CORRECT_INTERVAL) {
       lastSensorRead = millis();
       
       // Quick sensor read (single sample for speed)
@@ -1365,6 +1367,115 @@ void scanAndMapWalls() {
 }
 
 // ==================== FLOOD FILL ALGORITHM ====================
+// void floodFill() {
+//   // Initialize all cells to max value
+//   for (int i = 0; i < MAZE_SIZE; i++) {
+//     for (int j = 0; j < MAZE_SIZE; j++) {
+//       floodFillValues[i][j] = 255;
+//     }
+//   }
+  
+//   // Goal is 0
+//   floodFillValues[GOAL_X][GOAL_Y] = 0;
+  
+//   // Queue for BFS
+//   int queueX[MAZE_SIZE * MAZE_SIZE];
+//   int queueY[MAZE_SIZE * MAZE_SIZE];
+//   int qHead = 0, qTail = 0;
+  
+//   queueX[qTail] = GOAL_X;
+//   queueY[qTail] = GOAL_Y;
+//   qTail++;
+  
+//   while (qHead < qTail) {
+//     int x = queueX[qHead];
+//     int y = queueY[qHead];
+//     qHead++;
+    
+//     uint8_t currentValue = floodFillValues[x][y];
+    
+//     // Check all 4 neighbors
+//     int dx[] = {0, 1, 0, -1};
+//     int dy[] = {1, 0, -1, 0};
+//     Direction dirs[] = {NORTH, EAST, SOUTH, WEST};
+    
+//     for (int i = 0; i < 4; i++) {
+//       int nx = x + dx[i];
+//       int ny = y + dy[i];
+      
+//       // Check bounds
+//       if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) continue;
+      
+//       // Check if there's a wall
+//       if (hasWall(x, y, dirs[i])) continue;
+      
+//       // Update neighbor if we found a shorter path
+//       if (floodFillValues[nx][ny] > currentValue + 1) {
+//         floodFillValues[nx][ny] = currentValue + 1;
+//         queueX[qTail] = nx;
+//         queueY[qTail] = ny;
+//         qTail++;
+//       }
+//     }
+//   }
+// }
+// void floodFill() {
+//   // Initialize all cells to max value
+//   for (int i = 0; i < MAZE_SIZE; i++) {
+//     for (int j = 0; j < MAZE_SIZE; j++) {
+//       floodFillValues[i][j] = 255;
+//     }
+//   }
+  
+//   // Queue for BFS
+//   int queueX[MAZE_SIZE * MAZE_SIZE];
+//   int queueY[MAZE_SIZE * MAZE_SIZE];
+//   int qHead = 0, qTail = 0;
+  
+//   // Add ALL unvisited cells to queue with value 0
+//   for (int x = 0; x < MAZE_SIZE; x++) {
+//     for (int y = 0; y < MAZE_SIZE; y++) {
+//       if (!isVisited(x, y)) {
+//         floodFillValues[x][y] = 0;
+//         queueX[qTail] = x;
+//         queueY[qTail] = y;
+//         qTail++;
+//       }
+//     }
+//   }
+  
+//   // If all cells visited, we're done
+//   if (qTail == 0) return;
+  
+//   // BFS from all unvisited cells
+//   while (qHead < qTail) {
+//     int x = queueX[qHead];
+//     int y = queueY[qHead];
+//     qHead++;
+    
+//     uint8_t currentValue = floodFillValues[x][y];
+    
+//     // Check all 4 neighbors
+//     int dx[] = {0, 1, 0, -1};
+//     int dy[] = {1, 0, -1, 0};
+//     Direction dirs[] = {NORTH, EAST, SOUTH, WEST};
+    
+//     for (int i = 0; i < 4; i++) {
+//       int nx = x + dx[i];
+//       int ny = y + dy[i];
+      
+//       if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) continue;
+//       if (hasWall(x, y, dirs[i])) continue;
+      
+//       if (floodFillValues[nx][ny] > currentValue + 1) {
+//         floodFillValues[nx][ny] = currentValue + 1;
+//         queueX[qTail] = nx;
+//         queueY[qTail] = ny;
+//         qTail++;
+//       }
+//     }
+//   }
+// }
 void floodFill() {
   // Initialize all cells to max value
   for (int i = 0; i < MAZE_SIZE; i++) {
@@ -1373,18 +1484,34 @@ void floodFill() {
     }
   }
   
-  // Goal is 0
-  floodFillValues[GOAL_X][GOAL_Y] = 0;
-  
   // Queue for BFS
   int queueX[MAZE_SIZE * MAZE_SIZE];
   int queueY[MAZE_SIZE * MAZE_SIZE];
   int qHead = 0, qTail = 0;
   
-  queueX[qTail] = GOAL_X;
-  queueY[qTail] = GOAL_Y;
-  qTail++;
+  // Add ALL unvisited cells to queue with value 0 (highest priority)
+  int unvisitedCount = 0;
+  for (int x = 0; x < MAZE_SIZE; x++) {
+    for (int y = 0; y < MAZE_SIZE; y++) {
+      if (!isVisited(x, y)) {
+        floodFillValues[x][y] = 0;
+        queueX[qTail] = x;
+        queueY[qTail] = y;
+        qTail++;
+        unvisitedCount++;
+      }
+    }
+  }
   
+  Serial.print("Unvisited cells remaining: "); Serial.println(unvisitedCount);
+  
+  // If all cells visited, we're done
+  if (qTail == 0) {
+    Serial.println("All cells explored!");
+    return;
+  }
+  
+  // BFS from all unvisited cells
   while (qHead < qTail) {
     int x = queueX[qHead];
     int y = queueY[qHead];
@@ -1401,13 +1528,9 @@ void floodFill() {
       int nx = x + dx[i];
       int ny = y + dy[i];
       
-      // Check bounds
       if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) continue;
-      
-      // Check if there's a wall
       if (hasWall(x, y, dirs[i])) continue;
       
-      // Update neighbor if we found a shorter path
       if (floodFillValues[nx][ny] > currentValue + 1) {
         floodFillValues[nx][ny] = currentValue + 1;
         queueX[qTail] = nx;
@@ -1418,13 +1541,64 @@ void floodFill() {
   }
 }
 
+// Direction chooseNextDirection() {
+//   int x = currentPos.x;
+//   int y = currentPos.y;
+//   uint8_t currentFlood = floodFillValues[x][y];
+  
+//   Direction bestDir = currentPos.dir;
+//   uint8_t minFlood = 255;
+  
+//   // Check all 4 directions
+//   int dx[] = {0, 1, 0, -1};
+//   int dy[] = {1, 0, -1, 0};
+//   Direction dirs[] = {NORTH, EAST, SOUTH, WEST};
+  
+//   Serial.println("Evaluating directions:");
+//   for (int i = 0; i < 4; i++) {
+//     int nx = x + dx[i];
+//     int ny = y + dy[i];
+    
+//     // Check bounds
+//     if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) continue;
+    
+//     // Check if there's a wall
+//     if (hasWall(x, y, dirs[i])) {
+//       Serial.print("  "); Serial.print(directionToString(dirs[i])); 
+//       Serial.println(": WALL");
+//       continue;
+//     }
+    
+//     uint8_t neighborFlood = floodFillValues[nx][ny];
+//     Serial.print("  "); Serial.print(directionToString(dirs[i])); 
+//     Serial.print(": flood="); Serial.println(neighborFlood);
+    
+//     // Prefer unvisited cells (exploration)
+//     if (!isVisited(nx, ny)) {
+//       Serial.print("    -> UNVISITED! Choosing "); Serial.println(directionToString(dirs[i]));
+//       return dirs[i];
+//     }
+    
+//     // Otherwise choose minimum flood value
+//     if (neighborFlood < minFlood) {
+//       minFlood = neighborFlood;
+//       bestDir = dirs[i];
+//     }
+//   }
+  
+//   Serial.print("Best direction: "); Serial.println(directionToString(bestDir));
+//   return bestDir;
+// }
+
 Direction chooseNextDirection() {
   int x = currentPos.x;
   int y = currentPos.y;
-  uint8_t currentFlood = floodFillValues[x][y];
   
   Direction bestDir = currentPos.dir;
   uint8_t minFlood = 255;
+  
+  // Calculate the direction we came from (opposite of current direction)
+  Direction cameFrom = (Direction)((currentPos.dir + 2) % 4);
   
   // Check all 4 directions
   int dx[] = {0, 1, 0, -1};
@@ -1432,14 +1606,14 @@ Direction chooseNextDirection() {
   Direction dirs[] = {NORTH, EAST, SOUTH, WEST};
   
   Serial.println("Evaluating directions:");
+  
+  // First pass: look for unvisited cells (excluding backtrack if possible)
+  bool foundUnvisited = false;
   for (int i = 0; i < 4; i++) {
     int nx = x + dx[i];
     int ny = y + dy[i];
     
-    // Check bounds
     if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) continue;
-    
-    // Check if there's a wall
     if (hasWall(x, y, dirs[i])) {
       Serial.print("  "); Serial.print(directionToString(dirs[i])); 
       Serial.println(": WALL");
@@ -1450,22 +1624,221 @@ Direction chooseNextDirection() {
     Serial.print("  "); Serial.print(directionToString(dirs[i])); 
     Serial.print(": flood="); Serial.println(neighborFlood);
     
-    // Prefer unvisited cells (exploration)
+    // Prefer unvisited cells
     if (!isVisited(nx, ny)) {
       Serial.print("    -> UNVISITED! Choosing "); Serial.println(directionToString(dirs[i]));
       return dirs[i];
     }
+  }
+
+  
+  // Second pass: find minimum flood value, but avoid backtracking if possible
+  Direction backtrackDir = bestDir;
+  uint8_t backtrackFlood = 255;
+  bool hasAlternative = false;
+  
+  for (int i = 0; i < 4; i++) {
+    int nx = x + dx[i];
+    int ny = y + dy[i];
     
-    // Otherwise choose minimum flood value
+    if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) continue;
+    if (hasWall(x, y, dirs[i])) continue;
+    
+    uint8_t neighborFlood = floodFillValues[nx][ny];
+    
+    // Is this the direction we came from?
+    if (dirs[i] == cameFrom) {
+      backtrackDir = dirs[i];
+      backtrackFlood = neighborFlood;
+      continue;  // Skip it for now
+    }
+    
+    // Update best direction (non-backtrack)
     if (neighborFlood < minFlood) {
       minFlood = neighborFlood;
       bestDir = dirs[i];
+      hasAlternative = true;
     }
   }
   
-  Serial.print("Best direction: "); Serial.println(directionToString(bestDir));
-  return bestDir;
+  // If we found a non-backtrack option, use it
+  if (hasAlternative) {
+    Serial.print("Best direction (avoiding backtrack): "); 
+    Serial.println(directionToString(bestDir));
+    return bestDir;
+  }
+  
+  // Only backtrack if we have no other choice
+  Serial.print("No choice but to backtrack: "); 
+  Serial.println(directionToString(backtrackDir));
+  return backtrackDir;
 }
+
+
+Direction chooseNextDirectionLeftHand() {
+  int x = currentPos.x;
+  int y = currentPos.y;
+  
+  // Try directions in order: Left, Front, Right, Back
+  Direction tryOrder[4];
+  tryOrder[0] = (Direction)((currentPos.dir + 3) % 4);  // Left
+  tryOrder[1] = currentPos.dir;                          // Front
+  tryOrder[2] = (Direction)((currentPos.dir + 1) % 4);  // Right
+  tryOrder[3] = (Direction)((currentPos.dir + 2) % 4);  // Back
+  
+  Serial.println("Left-hand rule - checking order: Left, Front, Right, Back");
+  
+  for (int i = 0; i < 4; i++) {
+    Direction checkDir = tryOrder[i];
+    
+    // Calculate neighbor position
+    int nx = x;
+    int ny = y;
+    switch(checkDir) {
+      case NORTH: ny++; break;
+      case EAST: nx++; break;
+      case SOUTH: ny--; break;
+      case WEST: nx--; break;
+    }
+    
+    // Check bounds
+    if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) {
+      Serial.print("  "); Serial.print(directionToString(checkDir)); 
+      Serial.println(": OUT OF BOUNDS");
+      continue;
+    }
+    
+    // Check wall
+    if (hasWall(x, y, checkDir)) {
+      Serial.print("  "); Serial.print(directionToString(checkDir)); 
+      Serial.println(": WALL");
+      continue;
+    }
+    
+    // This direction is open!
+    Serial.print("  "); Serial.print(directionToString(checkDir)); 
+    Serial.println(": OPEN - Taking it!");
+    return checkDir;
+  }
+  
+  // Should never reach here if maze has exit
+  Serial.println("ERROR: No valid direction found!");
+  return currentPos.dir;
+}
+
+Direction chooseNextDirectionPriority() {
+  int x = currentPos.x;
+  int y = currentPos.y;
+  
+  Serial.println("\n=== PRIORITY-BASED EXPLORATION ===");
+  Serial.print("Current pos: ("); Serial.print(x); Serial.print(","); Serial.print(y);
+  Serial.print(") facing "); Serial.println(directionToString(currentPos.dir));
+  
+  // Calculate LEFT, RIGHT, FRONT, BACK relative to current direction
+  Direction leftDir = (Direction)((currentPos.dir + 3) % 4);
+  Direction rightDir = (Direction)((currentPos.dir + 1) % 4);
+  Direction frontDir = currentPos.dir;
+  Direction backDir = (Direction)((currentPos.dir + 2) % 4);
+  
+  Serial.println("Priority: LEFT → RIGHT → FRONT → BACK (relative to robot)");
+  
+  // Helper function to check a direction
+  auto checkDirection = [&](Direction dir, const char* name) -> int {
+    Serial.print("  "); Serial.print(name);
+    Serial.print(" ("); Serial.print(directionToString(dir)); Serial.print("): ");
+    
+    int nx = x;
+    int ny = y;
+    switch(dir) {
+      case NORTH: ny++; break;
+      case EAST: nx++; break;
+      case SOUTH: ny--; break;
+      case WEST: nx--; break;
+    }
+    
+    // Check bounds
+    if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) {
+      Serial.println("OUT OF BOUNDS");
+      return -1;  // Invalid
+    }
+    
+    Serial.print("→ ("); Serial.print(nx); Serial.print(","); Serial.print(ny); Serial.print(") ");
+    
+    // Check wall
+    if (hasWall(x, y, dir)) {
+      Serial.println("WALL");
+      return -1;  // Invalid
+    }
+    
+    // Check if visited
+    if (!isVisited(nx, ny)) {
+      Serial.println("UNVISITED ✓");
+      return 2;  // Unvisited (highest priority)
+    } else {
+      Serial.println("visited");
+      return 1;  // Visited (backup option)
+    }
+  };
+  
+  // Check all directions and track results
+  int leftScore = checkDirection(leftDir, "LEFT");
+  int rightScore = checkDirection(rightDir, "RIGHT");
+  int frontScore = checkDirection(frontDir, "FRONT");
+  int backScore = checkDirection(backDir, "BACK");
+  
+  // PASS 1: Prefer unvisited cells in priority order
+  if (leftScore == 2) {
+    Serial.println("→ DECISION: Taking LEFT (unvisited)");
+    Serial.println("=====================================\n");
+    return leftDir;
+  }
+  if (rightScore == 2) {
+    Serial.println("→ DECISION: Taking RIGHT (unvisited)");
+    Serial.println("=====================================\n");
+    return rightDir;
+  }
+  if (frontScore == 2) {
+    Serial.println("→ DECISION: Taking FRONT (unvisited)");
+    Serial.println("=====================================\n");
+    return frontDir;
+  }
+  if (backScore == 2) {
+    Serial.println("→ DECISION: Taking BACK (unvisited)");
+    Serial.println("=====================================\n");
+    return backDir;
+  }
+  
+  // PASS 2: All neighbors visited - take first valid in priority order
+  Serial.println("\n  All accessible neighbors are visited.");
+  Serial.println("  Taking first open direction...");
+  
+  if (leftScore == 1) {
+    Serial.println("→ DECISION: Taking LEFT (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return leftDir;
+  }
+  if (rightScore == 1) {
+    Serial.println("→ DECISION: Taking RIGHT (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return rightDir;
+  }
+  if (frontScore == 1) {
+    Serial.println("→ DECISION: Taking FRONT (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return frontDir;
+  }
+  if (backScore == 1) {
+    Serial.println("→ DECISION: Taking BACK (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return backDir;
+  }
+  
+  // Should never reach here
+  Serial.println("ERROR: Completely trapped!");
+  Serial.println("=====================================\n");
+  return frontDir;
+}
+
 
 void orientToDirection(Direction targetDir) {
   int turnCount = (targetDir - currentPos.dir + 4) % 4;
@@ -1477,8 +1850,19 @@ void orientToDirection(Direction targetDir) {
 }
 
 // ==================== MAIN MAZE EXPLORATION ====================
+// bool reachedGoal() {
+//   return (currentPos.x == GOAL_X && currentPos.y == GOAL_Y);
+// }
 bool reachedGoal() {
-  return (currentPos.x == GOAL_X && currentPos.y == GOAL_Y);
+  // Check if all cells have been visited
+  for (int x = 0; x < MAZE_SIZE; x++) {
+    for (int y = 0; y < MAZE_SIZE; y++) {
+      if (!isVisited(x, y)) {
+        return false;  // Found an unvisited cell
+      }
+    }
+  }
+  return true;  // All cells visited!
 }
 
 void printMazeStatus() {
@@ -1522,7 +1906,9 @@ void maze_exploration_step() {
   floodFill();
   
   // 4. Choose next direction
-  Direction nextDir = chooseNextDirection();
+  // Direction nextDir = chooseNextDirection();
+  // Direction nextDir = chooseNextDirectionLeftHand();
+  Direction nextDir = chooseNextDirectionPriority();
   
   // 5. Orient to that direction
   orientToDirection(nextDir);
@@ -1559,7 +1945,7 @@ void maze_exploration_setup() {
     }
   }
   
-  // Add boundary walls
+  //Add boundary walls
   for (int i = 0; i < MAZE_SIZE; i++) {
     setWall(i, 0, SOUTH);           // Bottom boundary
     setWall(i, MAZE_SIZE-1, NORTH); // Top boundary
@@ -1568,8 +1954,7 @@ void maze_exploration_setup() {
   }
   
   Serial.print("Starting position: (0, 0) facing NORTH\n");
-  Serial.print("Goal position: ("); Serial.print(GOAL_X); 
-  Serial.print(", "); Serial.print(GOAL_Y); Serial.println(")");
+  Serial.print("Goal position: ("); 
   Serial.println("\nStarting exploration in 3 seconds...");
   
   pinMode(LED_BUILTIN, OUTPUT);
