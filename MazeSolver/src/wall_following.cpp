@@ -1052,7 +1052,7 @@
 // ==================== MAZE CONFIGURATION ====================
 #define MAZE_SIZE 9
 #define CELL_SIZE_CM 25.0f
-#define ENCODER_COUNTS_PER_CELL 530  // Encoder counts for 25cm
+#define ENCODER_COUNTS_PER_CELL 525  // Encoder counts for 25cm / 530
 
 // Goal can be center (4,4) or custom position
 #define GOAL_X 2
@@ -1141,7 +1141,8 @@ float usReadCM(uint8_t trig, uint8_t echo) {
   digitalWrite(trig, HIGH); delayMicroseconds(10);
   digitalWrite(trig, LOW);
   unsigned long dur = pulseIn(echo, HIGH, 30000UL);
-  if (dur == 0) return 400.0f;
+  // if (dur == 0) return 400.0f;
+  if (dur == 0) return 1.0f;
   return dur / 58.2f;
 }
 
@@ -1853,6 +1854,236 @@ Direction chooseNextDirectionPriority() {
 }
 
 
+
+Direction chooseNextDirectionPriorityLFR() {
+  int x = currentPos.x;
+  int y = currentPos.y;
+  
+  Serial.println("\n=== PRIORITY-BASED EXPLORATION ===");
+  Serial.print("Current pos: ("); Serial.print(x); Serial.print(","); Serial.print(y);
+  Serial.print(") facing "); Serial.println(directionToString(currentPos.dir));
+  
+  // Calculate LEFT, FRONT, RIGHT, BACK relative to current direction
+  Direction leftDir = (Direction)((currentPos.dir + 3) % 4);
+  Direction frontDir = currentPos.dir;              // ← FRONT
+  Direction rightDir = (Direction)((currentPos.dir + 1) % 4);
+  Direction backDir = (Direction)((currentPos.dir + 2) % 4);
+  
+  Serial.println("Priority: LEFT → FRONT → RIGHT → BACK (relative to robot)");  // ← UPDATED
+  
+  // Helper function to check a direction
+  auto checkDirection = [&](Direction dir, const char* name) -> int {
+    Serial.print("  "); Serial.print(name);
+    Serial.print(" ("); Serial.print(directionToString(dir)); Serial.print("): ");
+    
+    int nx = x;
+    int ny = y;
+    switch(dir) {
+      case NORTH: ny++; break;
+      case EAST: nx++; break;
+      case SOUTH: ny--; break;
+      case WEST: nx--; break;
+    }
+    
+    // Check bounds
+    if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) {
+      Serial.println("OUT OF BOUNDS");
+      return -1;  // Invalid
+    }
+    
+    Serial.print("→ ("); Serial.print(nx); Serial.print(","); Serial.print(ny); Serial.print(") ");
+    
+    // Check wall
+    if (hasWall(x, y, dir)) {
+      Serial.println("WALL");
+      return -1;  // Invalid
+    }
+    
+    // Check if visited
+    if (!isVisited(nx, ny)) {
+      Serial.println("UNVISITED ✓");
+      return 2;  // Unvisited (highest priority)
+    } else {
+      Serial.println("visited");
+      return 1;  // Visited (backup option)
+    }
+  };
+  
+  // Check all directions in NEW ORDER
+  int leftScore = checkDirection(leftDir, "LEFT");
+  int frontScore = checkDirection(frontDir, "FRONT");   // ← MOVED UP
+  int rightScore = checkDirection(rightDir, "RIGHT");   // ← MOVED DOWN
+  int backScore = checkDirection(backDir, "BACK");
+  
+  // PASS 1: Prefer unvisited cells in NEW PRIORITY ORDER
+  if (leftScore == 2) {
+    Serial.println("→ DECISION: Taking LEFT (unvisited)");
+    Serial.println("=====================================\n");
+    return leftDir;
+  }
+  if (frontScore == 2) {  // ← MOVED TO 2nd PRIORITY
+    Serial.println("→ DECISION: Taking FRONT (unvisited)");
+    Serial.println("=====================================\n");
+    return frontDir;
+  }
+  if (rightScore == 2) {  // ← MOVED TO 3rd PRIORITY
+    Serial.println("→ DECISION: Taking RIGHT (unvisited)");
+    Serial.println("=====================================\n");
+    return rightDir;
+  }
+  if (backScore == 2) {
+    Serial.println("→ DECISION: Taking BACK (unvisited)");
+    Serial.println("=====================================\n");
+    return backDir;
+  }
+  
+  // PASS 2: All neighbors visited - take first valid in NEW PRIORITY ORDER
+  Serial.println("\n  All accessible neighbors are visited.");
+  Serial.println("  Taking first open direction...");
+  
+  if (leftScore == 1) {
+    Serial.println("→ DECISION: Taking LEFT (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return leftDir;
+  }
+  if (frontScore == 1) {  // ← MOVED TO 2nd PRIORITY
+    Serial.println("→ DECISION: Taking FRONT (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return frontDir;
+  }
+  if (rightScore == 1) {  // ← MOVED TO 3rd PRIORITY
+    Serial.println("→ DECISION: Taking RIGHT (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return rightDir;
+  }
+  if (backScore == 1) {
+    Serial.println("→ DECISION: Taking BACK (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return backDir;
+  }
+  
+  // Should never reach here
+  Serial.println("ERROR: Completely trapped!");
+  Serial.println("=====================================\n");
+  return frontDir;
+}
+
+
+
+Direction chooseNextDirectionPriorityRFL() {
+  int x = currentPos.x;
+  int y = currentPos.y;
+  
+  Serial.println("\n=== PRIORITY-BASED EXPLORATION ===");
+  Serial.print("Current pos: ("); Serial.print(x); Serial.print(","); Serial.print(y);
+  Serial.print(") facing "); Serial.println(directionToString(currentPos.dir));
+  
+  // Calculate RIGHT, FRONT, LEFT, BACK relative to current direction
+  Direction rightDir = (Direction)((currentPos.dir + 1) % 4);  // ← RIGHT FIRST
+  Direction frontDir = currentPos.dir;                          // ← FRONT SECOND
+  Direction leftDir = (Direction)((currentPos.dir + 3) % 4);   // ← LEFT THIRD
+  Direction backDir = (Direction)((currentPos.dir + 2) % 4);   // ← BACK LAST
+  
+  Serial.println("Priority: RIGHT → FRONT → LEFT → BACK (relative to robot)");
+  
+  // Helper function to check a direction
+  auto checkDirection = [&](Direction dir, const char* name) -> int {
+    Serial.print("  "); Serial.print(name);
+    Serial.print(" ("); Serial.print(directionToString(dir)); Serial.print("): ");
+    
+    int nx = x;
+    int ny = y;
+    switch(dir) {
+      case NORTH: ny++; break;
+      case EAST: nx++; break;
+      case SOUTH: ny--; break;
+      case WEST: nx--; break;
+    }
+    
+    // Check bounds
+    if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) {
+      Serial.println("OUT OF BOUNDS");
+      return -1;  // Invalid
+    }
+    
+    Serial.print("→ ("); Serial.print(nx); Serial.print(","); Serial.print(ny); Serial.print(") ");
+    
+    // Check wall
+    if (hasWall(x, y, dir)) {
+      Serial.println("WALL");
+      return -1;  // Invalid
+    }
+    
+    // Check if visited
+    if (!isVisited(nx, ny)) {
+      Serial.println("UNVISITED ✓");
+      return 2;  // Unvisited (highest priority)
+    } else {
+      Serial.println("visited");
+      return 1;  // Visited (backup option)
+    }
+  };
+  
+  // Check all directions in NEW ORDER: RIGHT → FRONT → LEFT → BACK
+  int rightScore = checkDirection(rightDir, "RIGHT");  // ← 1st CHECK
+  int frontScore = checkDirection(frontDir, "FRONT");  // ← 2nd CHECK
+  int leftScore = checkDirection(leftDir, "LEFT");     // ← 3rd CHECK
+  int backScore = checkDirection(backDir, "BACK");     // ← 4th CHECK
+  
+  // PASS 1: Prefer unvisited cells in priority order: RIGHT → FRONT → LEFT → BACK
+  if (rightScore == 2) {
+    Serial.println("→ DECISION: Taking RIGHT (unvisited)");
+    Serial.println("=====================================\n");
+    return rightDir;
+  }
+  if (frontScore == 2) {
+    Serial.println("→ DECISION: Taking FRONT (unvisited)");
+    Serial.println("=====================================\n");
+    return frontDir;
+  }
+  if (leftScore == 2) {
+    Serial.println("→ DECISION: Taking LEFT (unvisited)");
+    Serial.println("=====================================\n");
+    return leftDir;
+  }
+  if (backScore == 2) {
+    Serial.println("→ DECISION: Taking BACK (unvisited)");
+    Serial.println("=====================================\n");
+    return backDir;
+  }
+  
+  // PASS 2: All neighbors visited - backtrack in same priority order
+  Serial.println("\n  All accessible neighbors are visited.");
+  Serial.println("  Taking first open direction...");
+  
+  if (rightScore == 1) {
+    Serial.println("→ DECISION: Taking RIGHT (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return rightDir;
+  }
+  if (frontScore == 1) {
+    Serial.println("→ DECISION: Taking FRONT (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return frontDir;
+  }
+  if (leftScore == 1) {
+    Serial.println("→ DECISION: Taking LEFT (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return leftDir;
+  }
+  if (backScore == 1) {
+    Serial.println("→ DECISION: Taking BACK (visited, backtracking)");
+    Serial.println("=====================================\n");
+    return backDir;
+  }
+  
+  // Should never reach here
+  Serial.println("ERROR: Completely trapped!");
+  Serial.println("=====================================\n");
+  return frontDir;
+}
+
+
 void orientToDirection(Direction targetDir) {
   int turnCount = (targetDir - currentPos.dir + 4) % 4;
   
@@ -2008,7 +2239,9 @@ void maze_exploration_step() {
   // 4. Choose next direction
   //Direction nextDir = chooseNextDirection();
   // Direction nextDir = chooseNextDirectionLeftHand();
-  Direction nextDir = chooseNextDirectionPriority();
+  // Direction nextDir = chooseNextDirectionPriority();
+
+  Direction nextDir = chooseNextDirectionPriorityRFL();
   
   // 5. Orient to that direction
   orientToDirection(nextDir);
