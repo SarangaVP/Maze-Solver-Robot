@@ -1046,7 +1046,7 @@
 // ==================== MAZE CONFIGURATION ====================
 #define MAZE_SIZE 9
 #define CELL_SIZE_CM 25.0f
-#define ENCODER_COUNTS_PER_CELL 525  // Encoder counts for 25cm
+#define ENCODER_COUNTS_PER_CELL 530  // Encoder counts for 25cm
 
 // Goal can be center (4,4) or custom position
 #define GOAL_X 2
@@ -1078,8 +1078,8 @@ void resetEncoders() {
 const uint8_t L_RPWM = 5, L_LPWM = 6, R_RPWM = 9, R_LPWM = 10;
 const uint8_t L_EN = 7, R_EN = 8;
 // All tuning constants from original code
-const int   BASE_PWM         = 70;   // nominal forward speed
-const int   BASE_PWM_MIN     = 55;   // min speed when slowing
+const int   BASE_PWM         = 60;   // nominal forward speed
+const int   BASE_PWM_MIN     = 45;   // min speed when slowing
 const float KP_SIDE          = 2.0f; // gain when following single wall 2
 const float KP_CENTER        = 6.0f; // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;   // steering clamp
@@ -1092,7 +1092,7 @@ const int   BACKUP_PWM       = -70;  // reverse speed
 const uint16_t BACKUP_MS     = 960;  // reverse time
 const int   PIVOT_PWM        = 80;   // pivot speed (±)
 const uint16_t NUDGE_MS      = 80;   // forward settle after pivot
-const long ENCODER_COUNTS_PER_90_DEG_LEFT = 265;   // For left turns
+const long ENCODER_COUNTS_PER_90_DEG_LEFT = 265;   // For left turns/265
 const long ENCODER_COUNTS_PER_90_DEG_RIGHT = 245;  // For right turns //245
 
 void MotorInit() {
@@ -1906,9 +1906,9 @@ void maze_exploration_step() {
   floodFill();
   
   // 4. Choose next direction
-  // Direction nextDir = chooseNextDirection();
+  Direction nextDir = chooseNextDirection();
   // Direction nextDir = chooseNextDirectionLeftHand();
-  Direction nextDir = chooseNextDirectionPriority();
+  //Direction nextDir = chooseNextDirectionPriority();
   
   // 5. Orient to that direction
   orientToDirection(nextDir);
