@@ -1042,6 +1042,12 @@
 #include <Arduino.h>
 #include "../include/modes.h"
 #include "../include/config.h"
+#include <EEPROM.h>
+
+
+// EEPROM Configuration
+#define EEPROM_START_ADDR 0
+#define EEPROM_MAGIC 0xABCD  // Magic number to verify valid data
 
 // ==================== MAZE CONFIGURATION ====================
 #define MAZE_SIZE 9
@@ -1872,6 +1878,82 @@ bool reachedGoal() {
   return true;  // All cells visited!
 }
 
+// Save interval
+unsigned long lastSaveTime = 0;
+const unsigned long SAVE_INTERVAL_MS = 10000;  // Save every 10 seconds
+
+struct MazeData {
+  uint16_t magic;           // Magic number for validation
+  uint8_t mazeSize;         // Size of maze
+  uint8_t currentX, currentY;   // Current position
+  uint8_t currentDir;       // Current direction (0=N, 1=E, 2=S, 3=W)
+  uint8_t cellsVisited;     // Total cells visited
+  uint32_t explorationTime; // Time spent exploring (seconds)
+  uint8_t walls[MAZE_SIZE][MAZE_SIZE];  // Wall data
+};
+
+void saveMazeToEEPROM() {
+  Serial.println("\n[EEPROM] Saving maze data...");
+  
+  MazeData data;
+  data.magic = EEPROM_MAGIC;
+  data.mazeSize = MAZE_SIZE;
+  data.currentX = currentPos.x;
+  data.currentY = currentPos.y;
+  data.currentDir = (uint8_t)currentPos.dir;
+  data.explorationTime = millis() / 1000;  // Convert to seconds
+  
+  // Count visited cells and copy wall data
+  data.cellsVisited = 0;
+  for (int x = 0; x < MAZE_SIZE; x++) {
+    for (int y = 0; y < MAZE_SIZE; y++) {
+      data.walls[x][y] = maze[x][y];
+      if (isVisited(x, y)) data.cellsVisited++;
+    }
+  }
+  
+  // Write to EEPROM
+  EEPROM.put(EEPROM_START_ADDR, data);
+  
+  Serial.print("[EEPROM] Saved! Position: (");
+  Serial.print(data.currentX); Serial.print(","); Serial.print(data.currentY);
+  Serial.print(") Cells: "); Serial.print(data.cellsVisited);
+  Serial.print("/"); Serial.println(MAZE_SIZE * MAZE_SIZE);
+}
+
+bool loadMazeFromEEPROM() {
+  MazeData data;
+  EEPROM.get(EEPROM_START_ADDR, data);
+  
+  // Check magic number
+  if (data.magic != EEPROM_MAGIC) {
+    Serial.println("No valid maze data found in EEPROM");
+    return false;
+  }
+  
+  Serial.println("\n=== LOADING MAZE FROM EEPROM ===");
+  Serial.print("Maze size: "); Serial.println(data.mazeSize);
+  Serial.print("Last position: ("); Serial.print(data.currentX);
+  Serial.print(","); Serial.print(data.currentY); Serial.println(")");
+  Serial.print("Cells visited: "); Serial.println(data.cellsVisited);
+  
+  // Restore maze data
+  for (int x = 0; x < MAZE_SIZE; x++) {
+    for (int y = 0; y < MAZE_SIZE; y++) {
+      maze[x][y] = data.walls[x][y];
+    }
+  }
+  
+  // Restore position
+  currentPos.x = data.currentX;
+  currentPos.y = data.currentY;
+  currentPos.dir = (Direction)data.currentDir;
+  
+  Serial.println("Maze loaded successfully!");
+  Serial.println("================================\n");
+  return true;
+}
+
 void printMazeStatus() {
   Serial.println("\n========== MAZE STATUS ==========");
   Serial.print("Current Position: ("); 
@@ -1896,6 +1978,13 @@ void printMazeStatus() {
 }
 
 void maze_exploration_step() {
+
+  // Periodic EEPROM save (every 10 seconds)
+  if (millis() - lastSaveTime >= SAVE_INTERVAL_MS) {
+    saveMazeToEEPROM();
+    lastSaveTime = millis();
+  }
+  
   // 1. Scan walls at current position
   scanAndMapWalls();
   
@@ -1903,6 +1992,10 @@ void maze_exploration_step() {
   if (reachedGoal()) {
     Serial.println("\n*** GOAL REACHED! ***");
     MotorStop();
+
+    // Final save
+    saveMazeToEEPROM();
+
     printMazeStatus();
     // You can add logic here to return to start or stop
     delay(5000);
@@ -1969,6 +2062,9 @@ void maze_exploration_setup() {
     digitalWrite(LED_BUILTIN, HIGH); delay(500);
     digitalWrite(LED_BUILTIN, LOW); delay(500);
   }
+
+  // Initialize save timer
+  lastSaveTime = millis();
   
   Serial.println("GO!\n");
 }
