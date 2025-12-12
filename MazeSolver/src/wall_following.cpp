@@ -48,6 +48,10 @@ int playbackIndex = 0;
 bool learningMode = true; 
 bool isFinished = false;  
 
+// Turn-ignore timer to avoid back-to-back turns
+unsigned long ignoreTurnUntil = 0;
+const unsigned long TURN_IGNORE_MS = 300;
+
 // ==================================================================================
 // 4. MOTOR & INTERRUPT FUNCTIONS
 // ==================================================================================
@@ -151,6 +155,8 @@ void turnArcEnc(int angle, int outerSpeed, int innerSpeed) {
     }
   }
   MotorStop(); delay(50);
+  // avoid immediate consecutive turns
+  ignoreTurnUntil = millis() + TURN_IGNORE_MS;
 }
 
 void turnSpotEnc(int angle) {
@@ -163,6 +169,8 @@ void turnSpotEnc(int angle) {
     delay(1);
   }
   MotorStop(); delay(100);
+  // avoid immediate consecutive turns
+  ignoreTurnUntil = millis() + TURN_IGNORE_MS;
 }
 
 // ==================================================================================
@@ -223,6 +231,29 @@ void wall_following_setup() {
   for(int i=0; i<3; i++) { digitalWrite(LED_BUILTIN, HIGH); delay(100); digitalWrite(LED_BUILTIN, LOW); delay(100); }
 }
 
+//Test setup
+void test_setup() {
+  // 1. Initialize the motors and pins
+   MotorInit();
+   
+   // 2. Attach the Encoder Interrupts (IMPORTANT: The turn won't work without this!)
+   attachInterrupt(digitalPinToInterrupt(LEFT_ENC_A_PIN), isr_LeftA, CHANGE);
+   attachInterrupt(digitalPinToInterrupt(LEFT_ENC_B_PIN), isr_LeftB, CHANGE);
+   attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_A_PIN), isr_RightA, CHANGE);
+   attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_B_PIN), isr_RightB, CHANGE);
+
+   Serial.begin(9600);
+   Serial.println("Starting Turn Test in 2 seconds...");
+   
+   // 3. Wait 2 seconds so you have time to put the robot on the floor
+   delay(2000);
+
+   // 4. TEST THE TURN
+   // (-90 is Left, 90 is Right)
+   turnArcEnc(-90, 100, 30);
+}
+
+
 // ==================================================================================
 // 9. MAIN LOOP
 // ==================================================================================
@@ -241,9 +272,9 @@ void wall_following_step() {
   // INTERSECTION CHECK
   if (leftOpen || rightOpen || (!leftOpen && !rightOpen && !frontOpen)) {
     
-    // 1. Stop and Center
+    // 1. Stop and Center (Approach the intersection)
     MotorStop(); delay(100);
-    moveStraightEnc(4.0, 60); // Nudge
+    moveStraightEnc(4.0, 60); // Nudge into the middle of the junction
     MotorStop();
     
     // 2. Re-read for precision
@@ -259,9 +290,8 @@ void wall_following_step() {
       isFinished = true; 
       MotorStop();
       if (learningMode) {
-        savePathToMemory(); // [NEW] Save path when finished exploring
+        savePathToMemory(); 
       }
-      // Blink Long to indicate Success
       digitalWrite(LED_BUILTIN, HIGH); delay(1000); digitalWrite(LED_BUILTIN, LOW);
       return; 
     }
@@ -269,7 +299,6 @@ void wall_following_step() {
     // 4. DECIDE DIRECTION
     char dir = 'X';
     if (learningMode) {
-      // Left Hand Rule
       if (leftOpen)       dir = 'L';
       else if (frontOpen) dir = 'S';
       else if (rightOpen) dir = 'R';
@@ -278,20 +307,31 @@ void wall_following_step() {
       path[pathLength] = dir; pathLength++;
       if (dir == 'B') simplifyPath();
     } else {
-      // Fast Mode (Memory)
       dir = path[playbackIndex]; playbackIndex++;
     }
 
-    // 5. EXECUTE TURN (Adjust Speed Here!)
-    // Syntax: turnArcEnc(Angle, OuterSpeed, InnerSpeed)
-    
-    if (dir == 'L')      turnArcEnc(-90, 90, 20); // Lower 100/30 to slow down turns
-    else if (dir == 'R') turnArcEnc(90, 90, 20);  // Lower 100/30 to slow down turns
-    else if (dir == 'B') turnSpotEnc(180);         // Uses PIVOT_PWM defined earlier
-    else if (dir == 'S') moveStraightEnc(10.0, 60);// Move past intersection
+    // 5. EXECUTE TURN
+    if (dir == 'L') {
+      turnArcEnc(-90, 100, 30); 
+    } 
+    else if (dir == 'R') {
+      turnArcEnc(90, 100, 30);  
+    } 
+    else if (dir == 'B') {
+      turnSpotEnc(180);         
+    } 
+    // Note: If dir == 'S', we do nothing here, because we handle the move below.
+
+    // 6. [NEW] CLEAR THE INTERSECTION
+    // Regardless of whether we turned L, R, B, or went S,
+    // we MUST drive forward a bit to get into the new corridor.
+    // This prevents sensors from reading the empty intersection corner.
+    moveStraightEnc(8.0, 60); // Move 10cm forward/8cm
     
   } else {
     // WALL FOLLOWING (PID)
+    // Now that we have cleared the intersection, this code takes over
+    // and keeps us centered in the new corridor.
     float error = 0;
     if (dL < 20 && dR < 20) {
       error = dL - dR; 
@@ -305,5 +345,35 @@ void wall_following_step() {
     } else {
       MotorDrive(BASE_PWM, BASE_PWM);
     }
+  }
+}
+
+// ==================================================================================
+//  CALIBRATION TEST FUNCTION (Added to bottom of wall_following.cpp)
+// ==================================================================================
+void run_calibration_turn() {
+  // 1. Init Motors & Pins (Uses the function already in this file)
+  MotorInit();
+  
+  // 2. Attach Interrupts (Uses the ISRs already in this file)
+  // Ensure the Pin constants match your config.h
+  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_A_PIN), isr_LeftA, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_B_PIN), isr_LeftB, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_A_PIN), isr_RightA, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_B_PIN), isr_RightB, CHANGE);
+
+  Serial.println("--- CALIBRATION MODE ---");
+  Serial.println("Turning in 2 seconds...");
+  
+  delay(2000); // Wait for you to put the robot down
+
+  // 3. TEST THE TURN
+  // If it undershoots/overshoots, adjust ARC_TICKS_FOR_90 at the top of this file.
+  turnArcEnc(-90, 100, 30);
+  
+  // 4. Stop forever
+  while(1) {
+    MotorStop();
+    delay(100);
   }
 }
