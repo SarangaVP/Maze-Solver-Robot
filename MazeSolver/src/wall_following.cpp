@@ -1078,8 +1078,8 @@ void resetEncoders() {
 const uint8_t L_RPWM = 5, L_LPWM = 6, R_RPWM = 9, R_LPWM = 10;
 const uint8_t L_EN = 7, R_EN = 8;
 // All tuning constants from original code
-const int   BASE_PWM         = 60;   // nominal forward speed
-const int   BASE_PWM_MIN     = 45;   // min speed when slowing
+const int   BASE_PWM         = 70;   // nominal forward speed
+const int   BASE_PWM_MIN     = 55;   // min speed when slowing
 const float KP_SIDE          = 2.0f; // gain when following single wall 2
 const float KP_CENTER        = 6.0f; // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;   // steering clamp
@@ -1257,7 +1257,7 @@ void moveForwardOneCell() {
   
   unsigned long lastSensorRead = 0;
   const unsigned long SENSOR_INTERVAL = 1; // Read sensors every 50ms
-  const unsigned long CORRECT_INTERVAL = 10; // Read sensors every 50ms
+  const unsigned long CORRECT_INTERVAL = 2; // Correct steer every 50ms
   
   while (true) {
     long cL = labs(getLeftEncoderCount());
@@ -1281,17 +1281,24 @@ void moveForwardOneCell() {
       bool rightWall = (dR < WALL_PRESENT_CM);
       
       if (leftWall && rightWall) {
+        Serial.println("Both walls detected");
         // Both walls present - center between them
         float err = (dL - dR);  // Positive = closer to right wall
         steer = (int)(KP_CENTER * err);
       } else if (leftWall) {
+        Serial.println("Left wall following");
         // Only left wall - maintain target distance
-        float err = (dL - TARGET_LEFT_CM);  // Positive = too far from wall
-        steer = -(int)(KP_SIDE * err);      // Negative = turn left toward wall
+        // float err = (dL - TARGET_LEFT_CM);  // Positive = too far from wall
+        // steer = -(int)(KP_SIDE * err);      // Negative = turn left toward wall
+        float err = (dL - TARGET_LEFT_CM);  // Positive = too far from left wall
+        steer = (int)(KP_SIDE * err);       // ✅ FIXED: Positive steer = turn right (away from left wall when too close)
       } else if (rightWall) {
+        Serial.println("Right wall following");
         // Only right wall - maintain target distance
-        float err = (TARGET_RIGHT_CM - dR);  // Positive = too far from wall
-        steer = (int)(KP_SIDE * err);        // Positive = turn right toward wall
+        // float err = (TARGET_RIGHT_CM - dR);  // Positive = too far from wall
+        // steer = (int)(KP_SIDE * err);        // Positive = turn right toward wall
+        float err = (dR - TARGET_RIGHT_CM);  // ✅ FIXED: Positive = too far from right wall
+        steer = -(int)(KP_SIDE * err);       // ✅ FIXED: Negative steer = turn left (away from right wall when too close)
       }
       // else: no walls detected, go straight (steer = 0)
       
@@ -1879,9 +1886,9 @@ void printMazeStatus() {
       else {
         if (floodFillValues[x][y] < 10) Serial.print("  ");
         else if (floodFillValues[x][y] < 100) Serial.print(" ");
-        Serial.print(floodFillValues[x][y]);
+        // Serial.print(floodFillValues[x][y]);
       }
-      Serial.print(" ");
+      // Serial.print(" ");
     }
     Serial.println();
   }
@@ -1906,9 +1913,9 @@ void maze_exploration_step() {
   floodFill();
   
   // 4. Choose next direction
-  Direction nextDir = chooseNextDirection();
+  //Direction nextDir = chooseNextDirection();
   // Direction nextDir = chooseNextDirectionLeftHand();
-  //Direction nextDir = chooseNextDirectionPriority();
+  Direction nextDir = chooseNextDirectionPriority();
   
   // 5. Orient to that direction
   orientToDirection(nextDir);
