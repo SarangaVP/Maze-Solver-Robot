@@ -503,6 +503,56 @@
 #define GOAL_X 2
 #define GOAL_Y 2
 
+
+// ==================== WHITE TILE DETECTION (REUSING IR SENSORS) ====================
+bool whiteGoalFound = false;
+int whiteGoalX = -1;
+int whiteGoalY = -1;
+
+// Initialize IR sensors (if not already done)
+static void wfe_irInitOnce() {
+  static bool inited = false; 
+  if (inited) return; 
+  inited = true;
+  pinMode(IR_LED_ENABLE_PIN, OUTPUT);
+  digitalWrite(IR_LED_ENABLE_PIN, HIGH);   
+  for (int i = 0; i < IR_SENSOR_COUNT; i++) {
+    pinMode(IR_SENSOR_PINS[i], INPUT);
+  }
+}
+
+static uint8_t wfe_readIRSensors() {
+  uint8_t s = 0;
+  for (int i = 0; i < IR_SENSOR_COUNT; i++) {
+    if (digitalRead(IR_SENSOR_PINS[i]) == LOW) s |= (1 << i);
+  }
+  return s;
+}
+
+bool isWhiteTile() {
+  uint8_t s = wfe_readIRSensors();
+  
+  // Count how many sensors detect white
+  uint8_t whiteCount = 0;
+  for (int i = 0; i < 8; i++) {
+    whiteCount += ((s >> i) & 0x01);
+  }
+  
+  // White tile: Most or all sensors should detect white
+  // Adjust threshold based on your setup
+  const uint8_t WHITE_THRESHOLD = 3;  // At least 6 out of 8 sensors detect white
+  
+  bool isWhite = (whiteCount >= WHITE_THRESHOLD);
+  
+  if (isWhite) {
+    Serial.println("*** WHITE TILE DETECTED! ***");
+    Serial.print("White sensors: "); Serial.print(whiteCount);
+    Serial.println("/8");
+  }
+  
+  return isWhite;
+}
+
 // ==================== ENCODER INFRASTRUCTURE ====================
 volatile long leftEncoderCount = 0;
 volatile long rightEncoderCount = 0;
@@ -1566,6 +1616,8 @@ struct MazeData {
   uint8_t cellsVisited;     // Total cells visited
   uint32_t explorationTime; // Time spent exploring (seconds)
   uint8_t walls[MAZE_SIZE][MAZE_SIZE];  // Wall data
+  bool goalFound;           // ← NEW: White tile goal found?
+  int8_t goalX, goalY;      // ← NEW: Goal position (-1 if not found)
 };
 
 void saveMazeToEEPROM() {
@@ -1578,6 +1630,11 @@ void saveMazeToEEPROM() {
   data.currentY = currentPos.y;
   data.currentDir = (uint8_t)currentPos.dir;
   data.explorationTime = millis() / 1000;  // Convert to seconds
+
+  // Save goal information
+  data.goalFound = whiteGoalFound;
+  data.goalX = whiteGoalX;
+  data.goalY = whiteGoalY;
   
   // Count visited cells and copy wall data
   data.cellsVisited = 0;
@@ -1595,6 +1652,12 @@ void saveMazeToEEPROM() {
   Serial.print(data.currentX); Serial.print(","); Serial.print(data.currentY);
   Serial.print(") Cells: "); Serial.print(data.cellsVisited);
   Serial.print("/"); Serial.println(MAZE_SIZE * MAZE_SIZE);
+
+  if (data.goalFound) {
+    Serial.print("[EEPROM] ★ WHITE GOAL at: (");
+    Serial.print(data.goalX); Serial.print(","); Serial.print(data.goalY);
+    Serial.println(")");
+  }
 }
 
 bool loadMazeFromEEPROM() {
@@ -1663,6 +1726,52 @@ void maze_exploration_step() {
   
   // 1. Scan walls at current position
   scanAndMapWalls();
+
+  // ★ NEW: Check for white tile at current position (after entering cell)
+  if (!whiteGoalFound) {
+    // Use debouncing like bridge detection
+    static uint8_t whiteHitCount = 0;
+    const uint8_t WHITE_REQUIRED = 1;  // Must detect 3 times to confirm
+    
+    if (isWhiteTile()) {
+      if (whiteHitCount < WHITE_REQUIRED) {
+        whiteHitCount++;
+        Serial.print("White tile detection: "); 
+        Serial.print(whiteHitCount); 
+        Serial.print("/"); 
+        Serial.println(WHITE_REQUIRED);
+      }
+      
+      if (whiteHitCount >= WHITE_REQUIRED) {
+        // Confirmed white tile!
+        whiteGoalFound = true;
+        whiteGoalX = currentPos.x;
+        whiteGoalY = currentPos.y;
+        whiteHitCount = 0;  // Reset counter
+        
+        Serial.println("\n╔═══════════════════════════════════╗");
+        Serial.println("║   ★★★ WHITE GOAL FOUND! ★★★      ║");
+        Serial.println("╚═══════════════════════════════════╝");
+        Serial.print("Goal Location: (");
+        Serial.print(whiteGoalX); Serial.print(", ");
+        Serial.print(whiteGoalY); Serial.println(")");
+        
+        // Immediate save when goal is found
+        saveMazeToEEPROM();
+        
+        // Visual feedback - blink LED rapidly
+        for (int i = 0; i < 10; i++) {
+          digitalWrite(LED_BUILTIN, HIGH);
+          delay(100);
+          digitalWrite(LED_BUILTIN, LOW);
+          delay(100);
+        }
+      }
+    } else {
+      // Not white - reset counter
+      whiteHitCount = 0;
+    }
+  }
   
   // 2. Check if reached goal
   if (reachedGoal()) {
@@ -1715,6 +1824,9 @@ void maze_exploration_setup() {
   pinMode(US_FRONT_TRIG_PIN, OUTPUT); pinMode(US_FRONT_ECHO_PIN, INPUT);
   pinMode(US_LEFT_TRIG_PIN, OUTPUT); pinMode(US_LEFT_ECHO_PIN, INPUT);
   pinMode(US_RIGHT_TRIG_PIN, OUTPUT); pinMode(US_RIGHT_ECHO_PIN, INPUT);
+
+  // Initialize IR sensors for white tile detection
+  wfe_irInitOnce();
   
   // Initialize maze (no walls, not visited)
   for (int i = 0; i < MAZE_SIZE; i++) {
