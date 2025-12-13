@@ -1859,11 +1859,328 @@ void maze_exploration_setup() {
   Serial.println("GO!\n");
 }
 
+
+// ==================== SPEED RUN PHASE ====================
+bool speedRunMode = false;
+bool speedRunComplete = false;
+
+// Flood fill for speed run (targets the white goal)
+void floodFillToGoal(int goalX, int goalY) {
+  // Initialize all cells to max value
+  for (int i = 0; i < MAZE_SIZE; i++) {
+    for (int j = 0; j < MAZE_SIZE; j++) {
+      floodFillValues[i][j] = 255;
+    }
+  }
+  
+  // Goal cell is 0
+  floodFillValues[goalX][goalY] = 0;
+  
+  // Queue for BFS
+  int queueX[MAZE_SIZE * MAZE_SIZE];
+  int queueY[MAZE_SIZE * MAZE_SIZE];
+  int qHead = 0, qTail = 0;
+  
+  queueX[qTail] = goalX;
+  queueY[qTail] = goalY;
+  qTail++;
+  
+  // BFS from goal
+  while (qHead < qTail) {
+    int x = queueX[qHead];
+    int y = queueY[qHead];
+    qHead++;
+    
+    uint8_t currentValue = floodFillValues[x][y];
+    
+    int dx[] = {0, 1, 0, -1};
+    int dy[] = {1, 0, -1, 0};
+    Direction dirs[] = {NORTH, EAST, SOUTH, WEST};
+    
+    for (int i = 0; i < 4; i++) {
+      int nx = x + dx[i];
+      int ny = y + dy[i];
+      
+      if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) continue;
+      if (hasWall(x, y, dirs[i])) continue;
+      
+      if (floodFillValues[nx][ny] > currentValue + 1) {
+        floodFillValues[nx][ny] = currentValue + 1;
+        queueX[qTail] = nx;
+        queueY[qTail] = ny;
+        qTail++;
+      }
+    }
+  }
+  
+  Serial.println("Speed run flood fill complete!");
+  Serial.print("Distance from start to goal: ");
+  Serial.println(floodFillValues[0][0]);
+}
+
+Direction chooseNextDirectionSpeedRun() {
+  int x = currentPos.x;
+  int y = currentPos.y;
+  
+  Direction bestDir = currentPos.dir;
+  uint8_t minFlood = 255;
+  
+  int dx[] = {0, 1, 0, -1};
+  int dy[] = {1, 0, -1, 0};
+  Direction dirs[] = {NORTH, EAST, SOUTH, WEST};
+  
+  Serial.println("Speed run - choosing direction:");
+  
+  for (int i = 0; i < 4; i++) {
+    int nx = x + dx[i];
+    int ny = y + dy[i];
+    
+    if (nx < 0 || nx >= MAZE_SIZE || ny < 0 || ny >= MAZE_SIZE) continue;
+    if (hasWall(x, y, dirs[i])) continue;
+    
+    uint8_t neighborFlood = floodFillValues[nx][ny];
+    
+    Serial.print("  "); Serial.print(directionToString(dirs[i]));
+    Serial.print(": flood="); Serial.println(neighborFlood);
+    
+    if (neighborFlood < minFlood) {
+      minFlood = neighborFlood;
+      bestDir = dirs[i];
+    }
+  }
+  
+  Serial.print("→ Best direction: ");
+  Serial.println(directionToString(bestDir));
+  
+  return bestDir;
+}
+
+void moveForwardOneCellFast() {
+  Serial.println("SPEED RUN: Fast forward!");
+  resetEncoders();
+  
+  const int SPEED_RUN_PWM = 70;  // Faster speed for speed run
+  const unsigned long CORRECT_INTERVAL = 5;
+  unsigned long lastSensorRead = 0;
+  
+  while (true) {
+    long cL = labs(getLeftEncoderCount());
+    long cR = labs(getRightEncoderCount());
+    long avg = (cL + cR) >> 1;
+    
+    if (avg >= ENCODER_COUNTS_PER_CELL) break;
+    
+    int steer = 0;
+    if (millis() - lastSensorRead >= CORRECT_INTERVAL) {
+      lastSensorRead = millis();
+      
+      float dL = usReadCM(US_LEFT_TRIG_PIN, US_LEFT_ECHO_PIN);
+      float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+      
+      bool leftWall = (dL < WALL_PRESENT_CM);
+      bool rightWall = (dR < WALL_PRESENT_CM);
+      
+      if (leftWall && rightWall) {
+        float err = (dL - dR);
+        steer = (int)(KP_CENTER * err);
+      } else if (leftWall) {
+        float err = (dL - TARGET_LEFT_CM);
+        steer = (int)(KP_SIDE * err);
+      } else if (rightWall) {
+        float err = (dR - TARGET_RIGHT_CM);
+        steer = -(int)(KP_SIDE * err);
+      }
+      
+      steer = constrain(steer, -MAX_STEER_PWM, MAX_STEER_PWM);
+    }
+    
+    int leftPWM = SPEED_RUN_PWM - steer;
+    int rightPWM = SPEED_RUN_PWM + steer;
+    MotorDrive(leftPWM, rightPWM);
+    
+    delayMicroseconds(700);
+  }
+  
+  MotorStop();
+  delay(50);  // Shorter delay for speed
+  
+  // Update position
+  switch(currentPos.dir) {
+    case NORTH: currentPos.y++; break;
+    case EAST: currentPos.x++; break;
+    case SOUTH: currentPos.y--; break;
+    case WEST: currentPos.x--; break;
+  }
+  
+  Serial.print("Position: (");
+  Serial.print(currentPos.x); Serial.print(",");
+  Serial.print(currentPos.y); Serial.println(")");
+  
+  resetEncoders();
+}
+
+void speed_run_step() {
+  // Check if reached white goal
+  if (currentPos.x == whiteGoalX && currentPos.y == whiteGoalY) {
+    Serial.println("\n╔════════════════════════════════════╗");
+    Serial.println("║  ★★★ WHITE GOAL REACHED! ★★★      ║");
+    Serial.println("║      SPEED RUN COMPLETE!           ║");
+    Serial.println("╚════════════════════════════════════╝");
+    
+    MotorStop();
+    speedRunComplete = true;
+    
+    // Victory celebration
+    for (int i = 0; i < 20; i++) {
+      digitalWrite(LED_BUILTIN, HIGH);
+      delay(50);
+      digitalWrite(LED_BUILTIN, LOW);
+      delay(50);
+    }
+    
+    while(1) {
+      digitalWrite(LED_BUILTIN, HIGH);
+      delay(500);
+      digitalWrite(LED_BUILTIN, LOW);
+      delay(500);
+    }
+    return;
+  }
+  
+  // Choose next direction (follow shortest path)
+  Direction nextDir = chooseNextDirectionSpeedRun();
+  
+  // Orient to that direction
+  orientToDirection(nextDir);
+  
+  // Move forward fast
+  moveForwardOneCellFast();
+  
+  delay(100);  // Shorter delay between moves
+}
+
+void speed_run_setup() {
+  Serial.begin(9600);
+  while (!Serial) { ; }
+  
+  Serial.println("\n\n╔════════════════════════════════════╗");
+  Serial.println("║      SPEED RUN TO WHITE GOAL       ║");
+  Serial.println("╚════════════════════════════════════╝\n");
+  
+  MotorInit();
+  EncoderInit();
+  
+  pinMode(US_FRONT_TRIG_PIN, OUTPUT); pinMode(US_FRONT_ECHO_PIN, INPUT);
+  pinMode(US_LEFT_TRIG_PIN, OUTPUT); pinMode(US_LEFT_ECHO_PIN, INPUT);
+  pinMode(US_RIGHT_TRIG_PIN, OUTPUT); pinMode(US_RIGHT_ECHO_PIN, INPUT);
+  
+  // Load maze from EEPROM
+  MazeData data;
+  EEPROM.get(EEPROM_START_ADDR, data);
+  
+  if (data.magic != EEPROM_MAGIC) {
+    Serial.println("ERROR: No maze data in EEPROM!");
+    Serial.println("Please run exploration phase first.");
+    while(1) {
+      digitalWrite(LED_BUILTIN, HIGH);
+      delay(1000);
+      digitalWrite(LED_BUILTIN, LOW);
+      delay(1000);
+    }
+  }
+  
+  // Restore maze walls
+  for (int x = 0; x < MAZE_SIZE; x++) {
+    for (int y = 0; y < MAZE_SIZE; y++) {
+      maze[x][y] = data.walls[x][y];
+    }
+  }
+  
+  // Check if white goal was found
+  if (!data.goalFound) {
+    Serial.println("ERROR: White goal not found in exploration!");
+    Serial.println("Please run exploration phase again.");
+    while(1) {
+      digitalWrite(LED_BUILTIN, HIGH);
+      delay(1000);
+      digitalWrite(LED_BUILTIN, LOW);
+      delay(1000);
+    }
+  }
+  
+  whiteGoalX = data.goalX;
+  whiteGoalY = data.goalY;
+  whiteGoalFound = true;
+  
+  Serial.println("=== MAZE DATA LOADED ===");
+  Serial.print("White goal location: (");
+  Serial.print(whiteGoalX); Serial.print(",");
+  Serial.print(whiteGoalY); Serial.println(")");
+  Serial.print("Cells explored: ");
+  Serial.print(data.cellsVisited); Serial.print("/");
+  Serial.println(MAZE_SIZE * MAZE_SIZE);
+  
+  // Reset robot position to start
+  currentPos.x = 0;
+  currentPos.y = 0;
+  currentPos.dir = NORTH;
+  
+  // Calculate shortest path using flood fill
+  Serial.println("\nCalculating shortest path...");
+  floodFillToGoal(whiteGoalX, whiteGoalY);
+  
+  // Display path length
+  Serial.print("Shortest path: ");
+  Serial.print(floodFillValues[0][0]);
+  Serial.println(" cells");
+  
+  Serial.println("\n=== READY FOR SPEED RUN ===");
+  Serial.println("Starting in 5 seconds...\n");
+  
+  pinMode(LED_BUILTIN, OUTPUT);
+  for (int i = 5; i > 0; i--) {
+    Serial.print(i); Serial.println("...");
+    digitalWrite(LED_BUILTIN, HIGH);
+    delay(500);
+    digitalWrite(LED_BUILTIN, LOW);
+    delay(500);
+  }
+  
+  Serial.println("GO! GO! GO!\n");
+  speedRunMode = true;
+}
+
 // ==================== WRAPPERS FOR INTEGRATION ====================
+// void wall_following_setup() {
+//   maze_exploration_setup();
+// }
+
+// void wall_following_step() {
+//   maze_exploration_step();
+// }
+
+// ==================== MODE SELECTION ====================
+enum RobotMode {
+  MODE_EXPLORATION,
+  MODE_SPEED_RUN
+};
+
+// SET THIS TO CHOOSE MODE
+// static RobotMode currentMode = MODE_EXPLORATION; 
+static RobotMode currentMode = MODE_SPEED_RUN;  // Change to MODE_SPEED_RUN for speed run
+
 void wall_following_setup() {
-  maze_exploration_setup();
+  if (currentMode == MODE_EXPLORATION) {
+    maze_exploration_setup();
+  } else if (currentMode == MODE_SPEED_RUN) {
+    speed_run_setup();
+  }
 }
 
 void wall_following_step() {
-  maze_exploration_step();
+  if (currentMode == MODE_EXPLORATION) {
+    maze_exploration_step();
+  } else if (currentMode == MODE_SPEED_RUN) {
+    speed_run_step();
+  }
 }
