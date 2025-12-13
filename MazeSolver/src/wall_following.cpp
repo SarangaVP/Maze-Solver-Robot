@@ -783,19 +783,16 @@ void moveForwardOneCell() {
       bool rightWall = (dR < WALL_PRESENT_CM);
       
       if (leftWall && rightWall) {
-        Serial.println("Both walls detected");
         // Both walls present - center between them
         float err = (dL - dR);  // Positive = closer to right wall
         steer = (int)(KP_CENTER * err);
       } else if (leftWall) {
-        Serial.println("Left wall following");
         // Only left wall - maintain target distance
         // float err = (dL - TARGET_LEFT_CM);  // Positive = too far from wall
         // steer = -(int)(KP_SIDE * err);      // Negative = turn left toward wall
         float err = (dL - TARGET_LEFT_CM);  // Positive = too far from left wall
         steer = (int)(KP_SIDE * err);       // ✅ FIXED: Positive steer = turn right (away from left wall when too close)
       } else if (rightWall) {
-        Serial.println("Right wall following");
         // Only right wall - maintain target distance
         // float err = (TARGET_RIGHT_CM - dR);  // Positive = too far from wall
         // steer = (int)(KP_SIDE * err);        // Positive = turn right toward wall
@@ -1813,10 +1810,10 @@ void maze_exploration_setup() {
   Serial.begin(9600);
   while (!Serial) { ; }  // Wait for serial connection
   
-  Serial.println("\n\n========================================");
-  Serial.println("    MAZE MAPPING & EXPLORATION");
-  Serial.println("         9x9 Maze Solver");
-  Serial.println("========================================\n");
+  // Serial.println("\n\n========================================");
+  // Serial.println("    MAZE MAPPING & EXPLORATION");
+  // Serial.println("         9x9 Maze Solver");
+  // Serial.println("========================================\n");
   
   MotorInit();
   EncoderInit();

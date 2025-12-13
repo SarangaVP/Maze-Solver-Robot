@@ -213,7 +213,7 @@ bool checkEndOfLine() {
 }
 
 void line_following_setup() {
-  Serial.begin(115200);  // Faster serial for better debugging
+  Serial.begin(9600);  // Faster serial for better debugging
   // Serial.println("Line Following Test Starting...");
   
   motorInit();

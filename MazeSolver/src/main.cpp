@@ -81,7 +81,7 @@ volatile bool g_requestWallMode = false;
 volatile bool g_requestSmallMazeMode = false;
 
 // Mode select pin
-constexpr uint8_t MODE_PIN = 31;   // HIGH -> line follow, LOW -> wall follow
+constexpr uint8_t MODE_PIN = 31;
 
 enum class Mode { LINE, WALL, SMALL_MAZE };
 Mode currentMode;
@@ -92,8 +92,6 @@ const unsigned long debounceMs = 50;
 
 Mode readModePin() {
   int s = digitalRead(MODE_PIN);
-  // You can add another pin or use different logic to select SMALL_MAZE
-  // For now, keeping original: HIGH = LINE, LOW = WALL
   return (s == HIGH) ? Mode::LINE : Mode::WALL;
 }
 
@@ -112,19 +110,21 @@ void switchTo(Mode m) {
 }
 
 void setup() {
-  Serial.begin(115200);
+  Serial.begin(9600);
 
   pinMode(MODE_PIN, INPUT_PULLUP); 
 
-  // currentMode = readModePin();
-  //currentMode = Mode::SMALL_MAZE;  // FORCE SMALL MAZE MODE FOR TESTING
-  currentMode = Mode::LINE;        // FORCE WALL MODE FOR TESTING
+  // Force SMALL_MAZE mode at startup
+  currentMode = Mode::SMALL_MAZE;
   lastMode    = currentMode;
   switchTo(currentMode);
+
+  Serial.println(F("*** FORCED TO SMALL MAZE MODE ***"));
 }
 
 void loop() {
-  // live mode switch with debounce
+  // ✅ DISABLED: Pin 31 mode switching (commented out)
+  /*
   if (millis() - lastCheck > debounceMs) {
     lastCheck = millis();
     Mode m = readModePin();
@@ -133,20 +133,24 @@ void loop() {
       lastMode = m;
     }
   }
+  */
 
-  // AUTO handoff takes priority over pin mode
+  // ✅ ENABLED: Auto handoff (software-triggered mode switching)
   if (g_requestLineMode && currentMode != Mode::LINE) {
-    // g_requestLineMode = false;
-    // switchTo(Mode::LINE);
+    g_requestLineMode = false;
+    switchTo(Mode::LINE);
+    Serial.println(F("→ Auto-switched to LINE mode"));
   } else if (g_requestWallMode && currentMode != Mode::WALL) {
-    // g_requestWallMode = false;
-    // switchTo(Mode::WALL);
+    g_requestWallMode = false;
+    switchTo(Mode::WALL);
+    Serial.println(F("→ Auto-switched to WALL mode"));
   } else if (g_requestSmallMazeMode && currentMode != Mode::SMALL_MAZE) {
     g_requestSmallMazeMode = false;
     switchTo(Mode::SMALL_MAZE);
+    Serial.println(F("→ Auto-switched to SMALL_MAZE mode"));
   }
 
-  // run one step of the active controller
+  // Run one step of the active controller
   if (currentMode == Mode::LINE) {
     line_following_step();
   } else if (currentMode == Mode::WALL) {
