@@ -41,8 +41,8 @@ const uint8_t R_EN = 8;     // both boards' R_EN lines
 // Tuning
 const int   BASE_PWM         = 70;   // nominal forward speed
 const int   BASE_PWM_MIN     = 55;    // min speed when slowing
-const float KP_SIDE          = 7.0f;  // gain when following single wall
-const float KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
+const float KP_SIDE          = 2.0f;  // gain when following single wall
+const float KP_CENTER        = 4.0f;  // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;    // steering clamp
 const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only
 const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-only
