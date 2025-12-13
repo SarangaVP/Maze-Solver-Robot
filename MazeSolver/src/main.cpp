@@ -26,7 +26,7 @@ void switchTo(Mode m) {
     line_following_setup();
     Serial.println(F("[MODE] Line Following"));
   } else {
-    wall_following_setup();
+    small_wall_following_setup();
     Serial.println(F("[MODE] Wall Following"));
   }
   currentMode = m;
@@ -66,7 +66,7 @@ void loop() {
   if (currentMode == Mode::LINE) {
     line_following_step();
   } else {
-    wall_following_step();
+    small_wall_following_step();
   }
 }
 
