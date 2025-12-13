@@ -2167,7 +2167,7 @@ enum RobotMode {
 
 // SET THIS TO CHOOSE MODE
 static RobotMode currentMode = MODE_EXPLORATION; 
-//static RobotMode currentMode = MODE_SPEED_RUN;  // Change to MODE_SPEED_RUN for speed run
+// static RobotMode currentMode = MODE_SPEED_RUN;  // Change to MODE_SPEED_RUN for speed run
 
 void wall_following_setup() {
   if (currentMode == MODE_EXPLORATION) {
