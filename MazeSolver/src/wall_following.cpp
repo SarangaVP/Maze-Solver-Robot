@@ -814,8 +814,8 @@ void wall_following_step(){
       
     } else if (mode == MODE_LEFT && leftFollow){
       // Left wall following - maintain target distance
-      float err = (dL - TARGET_LEFT_CM);  // Positive = too far, negative = too close
-      steer = -(int)(KP_SIDE * err);      // Negative steer = turn left toward wall
+      float err = (dL - TARGET_LEFT_CM);  // Positive = too far from left wall
+      steer = (int)(KP_SIDE * err);       // ✅ FIXED: Positive steer = turn right (away from left wall when too close)
       
     } else if (mode == MODE_RIGHT && rightFollow){
       // Right wall following - maintain target distance  
