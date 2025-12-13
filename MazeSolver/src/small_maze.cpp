@@ -143,7 +143,7 @@ void small_maze_step() {
     base = max(BASE_PWM_MIN, BASE_PWM - reduce);  // ← Use common constants
   }
 
-  static FollowMode lastMode = MODE_CENTER;  // ← Use common enum
+  static FollowMode lastMode = FollowMode::MODE_CENTER;  // ← Use common enum
   FollowMode mode = decideMode(dL, dR);  // ← Use common function
   
   bool leftPresent = dL < WALL_PRESENT_CM;  // ← Use common constant
@@ -151,7 +151,7 @@ void small_maze_step() {
   bool leftFollow = dL < WALL_FOLLOW_CM;  // ← Use common constant
   bool rightFollow = dR < WALL_FOLLOW_CM;
   
-  if (!leftFollow && !rightFollow && lastMode != MODE_CENTER) {
+  if (!leftFollow && !rightFollow && lastMode != FollowMode::MODE_CENTER) {
     mode = lastMode;
   }
   lastMode = mode;
@@ -160,13 +160,13 @@ void small_maze_step() {
   bool shouldSteer = (millis() >= sm_ignoreTurnUntil);
   
   if (shouldSteer) {
-    if (mode == MODE_CENTER && leftPresent && rightPresent) {
+    if (mode == FollowMode::MODE_CENTER && leftPresent && rightPresent) {
       float err = (dL - dR);
       steer = (int)(KP_CENTER * err);  // ← Use common constant
-    } else if (mode == MODE_LEFT && leftFollow) {
+    } else if (mode == FollowMode::MODE_LEFT && leftFollow) {
       float err = (dL - TARGET_LEFT_CM);  // ← Use common constant
       steer = (int)(KP_SIDE * err);  // ← Use common constant
-    } else if (mode == MODE_RIGHT && rightFollow) {
+    } else if (mode == FollowMode::MODE_RIGHT && rightFollow) {
       float err = (dR - TARGET_RIGHT_CM);  // ← Use common constant
       steer = -(int)(KP_SIDE * err);  // ← Use common constant
     }

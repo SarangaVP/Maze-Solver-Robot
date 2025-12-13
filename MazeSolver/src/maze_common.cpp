@@ -259,16 +259,28 @@ void moveForwardOneCell(long encoderCountsPerCell) {
 }
 
 // ==================== WALL FOLLOWING MODE ====================
-enum FollowMode { MODE_CENTER, MODE_LEFT, MODE_RIGHT };
+// enum FollowMode { MODE_CENTER, MODE_LEFT, MODE_RIGHT };
 
+// FollowMode decideMode(float dL, float dR) {
+//   bool leftPresent = dL < WALL_PRESENT_CM;
+//   bool rightPresent = dR < WALL_PRESENT_CM;
+//   bool leftFollow = dL < WALL_FOLLOW_CM;
+//   bool rightFollow = dR < WALL_FOLLOW_CM;
+  
+//   if (leftPresent && rightPresent) return MODE_CENTER;
+//   if (leftFollow) return MODE_LEFT;
+//   if (rightFollow) return MODE_RIGHT;
+//   return MODE_CENTER;
+// }
+// ==================== WALL FOLLOWING MODE ====================
 FollowMode decideMode(float dL, float dR) {
   bool leftPresent = dL < WALL_PRESENT_CM;
   bool rightPresent = dR < WALL_PRESENT_CM;
   bool leftFollow = dL < WALL_FOLLOW_CM;
   bool rightFollow = dR < WALL_FOLLOW_CM;
   
-  if (leftPresent && rightPresent) return MODE_CENTER;
-  if (leftFollow) return MODE_LEFT;
-  if (rightFollow) return MODE_RIGHT;
-  return MODE_CENTER;
+  if (leftPresent && rightPresent) return FollowMode::MODE_CENTER;
+  if (leftFollow) return FollowMode::MODE_LEFT;
+  if (rightFollow) return FollowMode::MODE_RIGHT;
+  return FollowMode::MODE_CENTER;
 }
