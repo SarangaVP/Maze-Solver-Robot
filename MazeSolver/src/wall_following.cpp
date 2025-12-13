@@ -819,9 +819,8 @@ void wall_following_step(){
       
     } else if (mode == MODE_RIGHT && rightFollow){
       // Right wall following - maintain target distance  
-      float err = (TARGET_RIGHT_CM - dR); // Positive = too far, negative = too close
-      steer = (int)(KP_SIDE * err);       // Positive steer = turn right toward wall  
-    } 
+      float err = (dR - TARGET_RIGHT_CM);  // ✅ FIXED: Positive = too far from right wall
+        steer = -(int)(KP_SIDE * err);       // ✅ FIXED: Negative steer = turn left (away from right wall when too close)
   } else {
     steer = 0; // During ignore period, do not steer
   }
@@ -864,7 +863,7 @@ void wall_following_step(){
   #endif
 
   MotorDrive(leftPWM, rightPWM);
-}
+  }}
 
 void wall_following_setup(){
   MotorInit();
