@@ -1375,43 +1375,46 @@ void maze_exploration_step() {
   // 1. Scan walls at current position
   scanAndMapWalls();
   
-  // 2. Check for white block detection (stop and update goal if detected)
-  if (isWhiteBlockDetected()) {
-    Serial.println("\n*** WHITE BLOCK DETECTED - STOPPING AND UPDATING GOAL! ***");
-    GOAL_X = currentPos.x;  // Update goal to current position
-    GOAL_Y = currentPos.y;
-    Serial.print("New goal set to: ("); Serial.print(GOAL_X); Serial.print(", "); Serial.print(GOAL_Y); Serial.println(")");
+  // 2. Check if reached goal position AND white block detected
+  if (currentPos.x == GOAL_X && currentPos.y == GOAL_Y) {
+    Serial.print("At goal position ("); Serial.print(GOAL_X); 
+    Serial.print(","); Serial.print(GOAL_Y); Serial.println(")");
     
-    MotorStop();
-    saveMazeToEEPROM();
-    printMazeStatus();
-    while (true) { delay(5000); }  // Halt indefinitely as per requirement
-  }
-  // 3. Check if reached goal
-  if (reachedGoal()) {
-    Serial.println("\n*** GOAL REACHED! ***");
-    MotorStop();
-    saveMazeToEEPROM();
-    printMazeStatus();
-    while (true) { delay(1000); }
+    if (isWhiteBlockDetected()) {
+      Serial.println("\n*** WHITE BLOCK AT GOAL - STOPPING! ***");
+      MotorStop();
+      saveMazeToEEPROM();
+      printMazeStatus();
+      
+      // Blink LED to indicate success
+      pinMode(LED_BUILTIN, OUTPUT);
+      for (int i = 0; i < 5; i++) {
+        digitalWrite(LED_BUILTIN, HIGH); delay(200);
+        digitalWrite(LED_BUILTIN, LOW); delay(200);
+      }
+      
+      while (true) { delay(1000); }  // STOP PERMANENTLY
+    } else {
+      Serial.println("At goal position but NO WHITE BLOCK, continuing...");
+    }
   }
   
-  // 4. Update flood fill values
+  // 3. Update flood fill values
   floodFill();
   
-  // 5. Choose next direction
+  // 4. Choose next direction
   Direction nextDir = chooseNextDirectionPriorityRFL();
   
-  // 6. Orient to that direction
+  // 5. Orient to that direction
   orientToDirection(nextDir);
   
-  // 7. Move forward one cell
+  // 6. Move forward one cell
   moveForwardOneCell();
   
-  // 8. Print status
+  // 7. Print status
   printMazeStatus();
   
-  delay(500);  // Small delay between moves
+  delay(500);
 }
 
 void maze_exploration_setup() {
