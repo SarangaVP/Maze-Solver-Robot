@@ -700,7 +700,7 @@ void maze_exploration_step() {
   scanAndMapWalls();
 
   // ★ NEW: Check for white tile at current position (after entering cell)
-  if (!whiteGoalFound) {
+  if (!whiteGoalFound && !(currentPos.x == 0 && currentPos.y == 0)) {
     // Use debouncing like bridge detection
     static uint8_t whiteHitCount = 0;
     const uint8_t WHITE_REQUIRED = 1;  // Must detect 3 times to confirm
