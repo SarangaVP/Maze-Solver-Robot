@@ -1,260 +1,41 @@
+// src/small_maze.cpp - REFACTORED VERSION
 #include <Arduino.h>
 #include "../include/modes.h"
-#include "../include/config.h"   
+#include "../include/config.h"
+#include "../include/maze_common.h"  // ← ADD THIS
 
-// --- ENCODER INFRASTRUCTURE (Required for encoder-based turning) ---
-volatile long sm_leftEncoderCount = 0;
-volatile long sm_rightEncoderCount = 0;
-
-// ISRs (Interrupt Service Routines) to count encoder pulses on channel A
-void sm_isr_left_encoder() {
-  sm_leftEncoderCount++;
-}
-
-void sm_isr_right_encoder() {
-  sm_rightEncoderCount++;
-}
-
-void sm_EncoderInit() {
-  // Pins are configured in configurePins() from config.h, but we set up interrupts here
-  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_A_PIN), sm_isr_left_encoder, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_A_PIN), sm_isr_right_encoder, CHANGE);
-}
-
-long sm_getLeftEncoderCount() {
-  return sm_leftEncoderCount;
-}
-
-long sm_getRightEncoderCount() {
-  return sm_rightEncoderCount;
-}
-
-void sm_resetEncoders() {
-  noInterrupts();
-  sm_leftEncoderCount = 0;
-  sm_rightEncoderCount = 0;
-  interrupts();
-}
-// ------------------------------------------------------------------
-
-// Minimal IR support for bridge detection (wall mode)
-static void sm_wf_irInitOnce() {
-  static bool inited=false; if (inited) return; inited=true;
-  pinMode(IR_LED_ENABLE_PIN, OUTPUT);
-  digitalWrite(IR_LED_ENABLE_PIN, HIGH);   
-  for (int i=0;i<IR_SENSOR_COUNT;i++) {
-    pinMode(IR_SENSOR_PINS[i], INPUT);
-  }
-}
-
-static uint8_t sm_wf_readIRSensors() {
-  uint8_t s=0;
-  for (int i=0;i<IR_SENSOR_COUNT;i++) {
-    if (digitalRead(IR_SENSOR_PINS[i]) == LOW) s |= (1<<i);
-  }
-  return s;
-}
-
-// Ultrasonic pins (Redundant definition, but kept for completeness as per original code structure)
-#define SM_US_FRONT_TRIG_PIN   46
-#define SM_US_FRONT_ECHO_PIN   47
-#define SM_US_LEFT_TRIG_PIN    42
-#define SM_US_LEFT_ECHO_PIN    43
-#define SM_US_RIGHT_TRIG_PIN   44
-#define SM_US_RIGHT_ECHO_PIN   45
-
-// PWM pins
-const uint8_t SM_L_RPWM = 5;   // left forward
-const uint8_t SM_L_LPWM = 6;   // left reverse
-const uint8_t SM_R_RPWM = 9;   // right forward
-const uint8_t SM_R_LPWM = 10;  // right reverse
-
-// Shared enable control
-const uint8_t SM_L_EN = 7;     // both boards' L_EN lines
-const uint8_t SM_R_EN = 8;     // both boards' R_EN lines
-
-// Tuning
-const int   SM_BASE_PWM         = 70;   // nominal forward speed  //70
-const int   SM_BASE_PWM_MIN     = 55;    // min speed when slowing //55
-const float SM_KP_SIDE          = 2.0f;  // gain when following single wall (prev = 7.0)/2
-const float SM_KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
-const int   SM_MAX_STEER_PWM    = 50;    // steering clamp
-const float SM_TARGET_LEFT_CM   = 6.3f; // desired gap when left-only 6.3
-const float SM_TARGET_RIGHT_CM  = 6.3f; // desired gap when right-onl
-const float SM_FRONT_STOP_CM    = 7.0f; // pivot if closer than this  7.0
-const float SM_FRONT_SLOW_CM    = 25.0f; // start slowing before stop
-const float SM_WALL_PRESENT_CM  = 15.0f; // consider a wall "present" if < this
-const int   SM_BACKUP_PWM        = -70;   // reverse speed
-const uint16_t SM_BACKUP_MS      = 960;   // reverse time
-const uint16_t SM_PIVOT_MS       = 480;   // spin time after backup (Original time-based value)
-const uint16_t SM_NUDGE_MS       = 80;   // forward settle after pivot 100
-const int   SM_PIVOT_PWM         = 80;    // pivot speed (±)
-
-// --- NEW ENCODER CONSTANT ---
-// *** REPLACE 300 WITH YOUR CALIBRATED VALUE ***
-const long SM_ENCODER_COUNTS_PER_90_DEG_LEFT = 265;   // For left turns  270
-const long SM_ENCODER_COUNTS_PER_90_DEG_RIGHT = 245;  // For right turns (adjust this value down) 250
-
-const float SM_WALL_FOLLOW_CM   = 25.0f;
-
-const bool SM_HAND_RULE_RIGHT = false; // Hand rule: set true for RIGHT-hand rule, false for LEFT-hand rule
+// ==================== SMALL MAZE SPECIFIC CODE ====================
+const float SM_OPEN_CHECK_CM = WALL_PRESENT_CM;
+const bool SM_HAND_RULE_RIGHT = false;
 const bool SM_HAND_RULE_LEFT = true;
-const float SM_OPEN_CHECK_CM = SM_WALL_PRESENT_CM;
-
-const uint16_t SM_LOOP_DT_MS    = 30;
+const uint16_t SM_LOOP_DT_MS = 30;
 
 static unsigned long sm_ignoreTurnUntil = 0;
-const unsigned long SM_TURN_IGNORE_MS = 300;  // 300 ms after a turn
-
+const unsigned long SM_TURN_IGNORE_MS = 300;
 
 static unsigned long sm_startTime = 0;
-const unsigned long SM_STARTUP_FORWARD_TIME = 900;  // Go forward for 2 seconds after startup
+const unsigned long SM_STARTUP_FORWARD_TIME = 900;
 static bool sm_startupComplete = false;
 
-
-// For debug printing (set to 1 to enable)
 #define SM_DEBUG 0
 
-// Motor helpers
-void sm_MotorInit(){
-  pinMode(SM_L_RPWM, OUTPUT); pinMode(SM_L_LPWM, OUTPUT);
-  pinMode(SM_R_RPWM, OUTPUT); pinMode(SM_R_LPWM, OUTPUT);
-  pinMode(SM_L_EN, OUTPUT);   pinMode(SM_R_EN, OUTPUT);
-  digitalWrite(SM_L_EN, HIGH);  // enable drivers
-  digitalWrite(SM_R_EN, HIGH);
-}
-
-inline void sm_DriveLeftMotor(int pwm){
-  pwm = constrain(pwm, -255, 255);
-  if (pwm >= 0){ analogWrite(SM_L_RPWM, pwm); analogWrite(SM_L_LPWM, 0); }
-  else         { analogWrite(SM_L_RPWM, 0);   analogWrite(SM_L_LPWM, -pwm); }
-}
-
-inline void sm_DriveRightMotor(int pwm){
-  pwm = constrain(pwm, -255, 255);
-  if (pwm >= 0){ analogWrite(SM_R_RPWM, pwm); analogWrite(SM_R_LPWM, 0); }
-  else         { analogWrite(SM_R_RPWM, 0);   analogWrite(SM_R_LPWM, -pwm); }
-}
-
-inline void sm_MotorDrive(int leftPWM, int rightPWM){
-  sm_DriveLeftMotor(leftPWM);
-  sm_DriveRightMotor(rightPWM);
-}
-
-inline void sm_MotorStop(){ sm_MotorDrive(0,0); }
-
-// Ultrasonic helpers
-float sm_usPulseCM(uint8_t trig, uint8_t echo){
-  digitalWrite(trig, LOW); delayMicroseconds(2);
-  digitalWrite(trig, HIGH); delayMicroseconds(10);
-  digitalWrite(trig, LOW);
-  unsigned long dur = pulseIn(echo, HIGH, 30000UL);
-  if (dur == 0) return 400.0f;
-  return dur / 58.2f;
-}
-
-// Get ultrasonic readings
-float sm_usReadCM(uint8_t trig, uint8_t echo){
-  return sm_usPulseCM(trig, echo); 
-}
-
-// Behavior 
-enum sm_FollowMode { SM_MODE_CENTER, SM_MODE_LEFT, SM_MODE_RIGHT };
-
-sm_FollowMode sm_decideMode(float dL, float dR){
-  bool leftPresent  = dL < SM_WALL_PRESENT_CM;   // 20.0cm
-  bool rightPresent = dR < SM_WALL_PRESENT_CM;   // 20.0cm
-  bool leftFollow   = dL < SM_WALL_FOLLOW_CM;    // 25.0cm - wider detection for following
-  bool rightFollow  = dR < SM_WALL_FOLLOW_CM;    // 25.0cm - wider detection for following
-  
-  if (leftPresent && rightPresent) return SM_MODE_CENTER;  // Both walls close
-  if (leftFollow)  return SM_MODE_LEFT;   // Follow left wall (even if far)
-  if (rightFollow) return SM_MODE_RIGHT;  // Follow right wall (even if far)
-  return SM_MODE_CENTER; // No walls - go straight
-}
-
-
-struct sm_SensorReadings {
-  float dF, dL, dR;
-};
-
-sm_SensorReadings sm_getAveragedSensorReadings() {
-  const int NUM_SAMPLES = 3;
-  float sumF = 0, sumL = 0, sumR = 0;
-  
-  for (int i = 0; i < NUM_SAMPLES; i++) {
-    sumF += sm_usReadCM(SM_US_FRONT_TRIG_PIN, SM_US_FRONT_ECHO_PIN);
-    sumL += sm_usReadCM(SM_US_LEFT_TRIG_PIN,  SM_US_LEFT_ECHO_PIN);
-    sumR += sm_usReadCM(SM_US_RIGHT_TRIG_PIN, SM_US_RIGHT_ECHO_PIN);
-    
-    if (i < NUM_SAMPLES - 1) delay(10); // Small delay between readings
-  }
-  
-  return {sumF / NUM_SAMPLES, sumL / NUM_SAMPLES, sumR / NUM_SAMPLES};
-}
-
-
-// NEW ENCODER-BASED PIVOT FUNCTION 
-void sm_Pivot90(bool pivotLeft) {
-  // sm_MotorStop(); //added
-  // delay(100); //added
-  sm_resetEncoders();  // Start counting from zero
-
-  // Set motor speeds and direction for pivot
-  // Left pivot: Left reverse (-SM_PIVOT_PWM), Right forward (+SM_PIVOT_PWM)
-  // Right pivot: Left forward (+SM_PIVOT_PWM), Right reverse (-SM_PIVOT_PWM)
-  int lPWM = pivotLeft ? -SM_PIVOT_PWM : SM_PIVOT_PWM; 
-  int rPWM = pivotLeft ? SM_PIVOT_PWM : -SM_PIVOT_PWM; 
-
-  sm_MotorDrive(lPWM, rPWM);
-  
-  // Use different target counts for left vs right turns
-  long targetCounts = pivotLeft ? SM_ENCODER_COUNTS_PER_90_DEG_LEFT : SM_ENCODER_COUNTS_PER_90_DEG_RIGHT;
-  
-  // Wait until the average encoder count meets the target
-  while (true) {
-    long cL = labs(sm_getLeftEncoderCount());
-    long cR = labs(sm_getRightEncoderCount());
-    long avg = (cL + cR) >> 1; // Average count
-
-    if (avg >= targetCounts) break; 
-    delayMicroseconds(700);  // Small delay to manage loop speed
-  }
-  
-//   sm_MotorStop();
-//   delay(200);  // Stop for 200ms after completing the turn  //check
-  sm_resetEncoders(); // Reset after completion
-}
-// -----------------------------------------
-
-
-
-void small_maze_step(){
-
-
-  sm_SensorReadings readings = sm_getAveragedSensorReadings();
+// ==================== SMALL MAZE LOGIC ====================
+void small_maze_step() {
+  SensorReadings readings = getAveragedSensorReadings();  // ← Use common function
   float dF = readings.dF;
   float dL = readings.dL;
   float dR = readings.dR;
-  
-  // float dF = sm_usReadCM(SM_US_FRONT_TRIG_PIN, SM_US_FRONT_ECHO_PIN);
-  // float dL = sm_usReadCM(SM_US_LEFT_TRIG_PIN,  SM_US_LEFT_ECHO_PIN);
-  // float dR = sm_usReadCM(SM_US_RIGHT_TRIG_PIN, SM_US_RIGHT_ECHO_PIN);
-  // Serial.println(String(dL) + "," + String(dF) + "," + String(dR));
 
   // NEW: Initial startup phase - only go forward
   if (!sm_startupComplete) {
     if (millis() - sm_startTime < SM_STARTUP_FORWARD_TIME) {
-      // During startup period, only go forward (no turning)
-      if (dF > SM_FRONT_STOP_CM) {
-        sm_MotorDrive(SM_BASE_PWM, SM_BASE_PWM);  // Go straight forward
-        return;  // Skip all turning logic
+      if (dF > FRONT_STOP_CM) {  // ← Use common constant
+        MotorDrive(BASE_PWM, BASE_PWM);  // ← Use common function
+        return;
       } else {
-        // If hit wall during startup, end startup phase early
         sm_startupComplete = true;
       }
     } else {
-      // Startup time elapsed
       sm_startupComplete = true;
     }
   }
@@ -263,7 +44,7 @@ void small_maze_step(){
   {
     if (millis() - sm_startTime > 3000) {
       static uint8_t hit = 0;
-      uint8_t s = sm_wf_readIRSensors();
+      uint8_t s = readIRSensors();  // ← Use common function
       uint8_t totalwhite = 0;
       for (int i = 0; i < 8; i++) totalwhite += ((s >> i) & 0x01);
       bool mixed = (totalwhite >= 1 && totalwhite <= 8);
@@ -272,193 +53,166 @@ void small_maze_step(){
 
       if (hit >= REQUIRED) {
         extern volatile bool g_requestLineMode;
-        sm_MotorStop();
+        MotorStop();  // ← Use common function
         delay(2000);
-        sm_MotorDrive(80,80);
+        MotorDrive(80, 80);  // ← Use common function
         delay(1000);
-        sm_MotorStop(); 
+        MotorStop();
         g_requestLineMode = true;
         hit = 0;
-        return;         
+        return;
       }
     }
   }
 
-  // Hand rule turning logic - ONLY AFTER STARTUP
+  // Hand rule turning logic
   bool rightOpen = (dR >= SM_OPEN_CHECK_CM);
   bool leftOpen = (dL >= SM_OPEN_CHECK_CM);
   bool frontOpen = (dF >= SM_OPEN_CHECK_CM);
 
-  // Check if we just turned: ignore temporarily
-  if (millis() >= sm_ignoreTurnUntil && sm_startupComplete) {  // NEW: Only turn after startup
+  if (millis() >= sm_ignoreTurnUntil && sm_startupComplete) {
     if (SM_HAND_RULE_LEFT) {
-      // Left-hand rule: priority order is LEFT > RIGHT > FORWARD
       if (leftOpen && frontOpen) {
-        // Both left and front open - choose LEFT (hand rule priority)
-        sm_MotorDrive(60, 60);
-        delay(800); //800
-        sm_Pivot90(true); // *** ENCODER-BASED PIVOT LEFT ***
-        sm_MotorDrive(80, 80);
-        delay(SM_NUDGE_MS);
+        MotorDrive(60, 60);
+        delay(800);
+        Pivot90(true);  // ← Use common function
+        MotorDrive(80, 80);
+        delay(NUDGE_MS);  // ← Use common constant
         sm_ignoreTurnUntil = millis() + SM_TURN_IGNORE_MS;
         return;
       } else if (rightOpen && frontOpen && !leftOpen) {
-        // Right and front open, but left blocked - choose RIGHT (since can't go left)
-        sm_MotorDrive(60, 60);
-        delay(800); //800
-        sm_Pivot90(false); // *** ENCODER-BASED PIVOT RIGHT ***
-        sm_MotorDrive(80, 80);
-        delay(SM_NUDGE_MS);
+        MotorDrive(60, 60);
+        delay(800);
+        Pivot90(false);  // ← Use common function
+        MotorDrive(80, 80);
+        delay(NUDGE_MS);
         sm_ignoreTurnUntil = millis() + SM_TURN_IGNORE_MS;
         return;
       }
-      // If only front is open, continue straight (no turn needed)
-      
     } else if (SM_HAND_RULE_RIGHT) {
-      // Right-hand rule: priority order is RIGHT > LEFT > FORWARD
       if (rightOpen && frontOpen) {
-        // Both right and front open - choose RIGHT (hand rule priority)
-        sm_MotorDrive(60, 60);
+        MotorDrive(60, 60);
         delay(800);
-        sm_Pivot90(false); // *** ENCODER-BASED PIVOT RIGHT ***
-        sm_MotorDrive(80, 80);
-        delay(SM_NUDGE_MS);
+        Pivot90(false);
+        MotorDrive(80, 80);
+        delay(NUDGE_MS);
         sm_ignoreTurnUntil = millis() + SM_TURN_IGNORE_MS;
         return;
       } else if (leftOpen && frontOpen && !rightOpen) {
-        // Left and front open, but right blocked - choose LEFT (since can't go right)
-        sm_MotorDrive(60, 60);
+        MotorDrive(60, 60);
         delay(800);
-        sm_Pivot90(true); // *** ENCODER-BASED PIVOT LEFT ***
-        sm_MotorDrive(80, 80);
-        delay(SM_NUDGE_MS);
+        Pivot90(true);
+        MotorDrive(80, 80);
+        delay(NUDGE_MS);
         sm_ignoreTurnUntil = millis() + SM_TURN_IGNORE_MS;
         return;
       }
-      // If only front is open, continue straight (no turn needed)
     }
   }
 
-  // Front obstacle handling (when front is blocked)
-  if (dF < SM_FRONT_STOP_CM){
-    // DEAD-END: nothing open → back up to create space
+  // Front obstacle handling
+  if (dF < FRONT_STOP_CM) {  // ← Use common constant
     if (!rightOpen && !leftOpen) {
-      sm_MotorDrive(SM_BACKUP_PWM, SM_BACKUP_PWM);
+      MotorDrive(BACKUP_PWM, BACKUP_PWM);  // ← Use common constant
       delay(220);
-      // Time-based U-turn pivot (can be made encoder-based if needed)
-      sm_MotorDrive(80, -80); 
+      MotorDrive(80, -80);
       delay(960);
-      sm_MotorDrive(80, 80);
+      MotorDrive(80, 80);
       delay(40);
       return;
     }
 
-    // Choose pivot direction based on hand rule
     bool pivotLeft;
     if (SM_HAND_RULE_LEFT) {
-      // Left-hand rule: prefer LEFT if open, else RIGHT
       pivotLeft = leftOpen || !rightOpen;
     } else {
-      // Right-hand rule: prefer RIGHT if open, else LEFT  
       pivotLeft = !rightOpen && leftOpen;
     }
 
-    // Replace time-based pivot with encoder-based
-    sm_Pivot90(pivotLeft); //
-
-    sm_MotorDrive(80, 80);
-    delay(SM_NUDGE_MS);
+    Pivot90(pivotLeft);  // ← Use common function
+    MotorDrive(80, 80);
+    delay(NUDGE_MS);
     sm_ignoreTurnUntil = millis() + SM_TURN_IGNORE_MS;
     return;
   }
 
   // Speed taper if approaching a front wall
-  int base = SM_BASE_PWM;
-  if (dF < SM_FRONT_SLOW_CM){
-    int reduce = (int)((SM_FRONT_SLOW_CM - dF) * 3.0f);
-    base = max(SM_BASE_PWM_MIN, SM_BASE_PWM - reduce);
+  int base = BASE_PWM;  // ← Use common constant
+  if (dF < FRONT_SLOW_CM) {  // ← Use common constant
+    int reduce = (int)((FRONT_SLOW_CM - dF) * 3.0f);
+    base = max(BASE_PWM_MIN, BASE_PWM - reduce);  // ← Use common constants
   }
 
-  static sm_FollowMode lastMode = SM_MODE_CENTER;
-  sm_FollowMode mode = sm_decideMode(dL, dR);
+  static FollowMode lastMode = MODE_CENTER;  // ← Use common enum
+  FollowMode mode = decideMode(dL, dR);  // ← Use common function
   
-  bool leftPresent  = dL < SM_WALL_PRESENT_CM;   // 20.0cm
-  bool rightPresent = dR < SM_WALL_PRESENT_CM;   // 20.0cm
-  bool leftFollow   = dL < SM_WALL_FOLLOW_CM;    // 25.0cm
-  bool rightFollow  = dR < SM_WALL_FOLLOW_CM;    // 25.0cm
+  bool leftPresent = dL < WALL_PRESENT_CM;  // ← Use common constant
+  bool rightPresent = dR < WALL_PRESENT_CM;
+  bool leftFollow = dL < WALL_FOLLOW_CM;  // ← Use common constant
+  bool rightFollow = dR < WALL_FOLLOW_CM;
   
-  // Hysteresis: keep following if we lose walls temporarily
-  if (!leftFollow && !rightFollow && lastMode != SM_MODE_CENTER) {
-    mode = lastMode;  // Keep last mode briefly
+  if (!leftFollow && !rightFollow && lastMode != MODE_CENTER) {
+    mode = lastMode;
   }
   lastMode = mode;
 
   int steer = 0;
-  // new
   bool shouldSteer = (millis() >= sm_ignoreTurnUntil);
   
   if (shouldSteer) {
-    if (mode == SM_MODE_CENTER && leftPresent && rightPresent){
-      float err = (dL - dR);  // Positive = closer to right, negative = closer to left
-      steer = (int)(SM_KP_CENTER * err);
-      
-    } else if (mode == SM_MODE_LEFT && leftFollow){
-      // float err = (dL - SM_TARGET_LEFT_CM);  // Positive = too far, negative = too close
-      // steer = -(int)(SM_KP_SIDE * err);      // Negative steer = turn left toward wall
-      float err = (dL - SM_TARGET_LEFT_CM);  // Positive = too far from left wall
-      steer = (int)(SM_KP_SIDE * err);       // FIXED: Positive steer = turn right 
-      
-    } else if (mode == SM_MODE_RIGHT && rightFollow){ 
-      // float err = (SM_TARGET_RIGHT_CM - dR); // Positive = too far, negative = too close
-      // steer = (int)(SM_KP_SIDE * err);       // Positive steer = turn right toward wall  
-      float err = (dR - SM_TARGET_RIGHT_CM);  // FIXED: Positive = too far from right wall
-      steer = -(int)(SM_KP_SIDE * err);       // FIXED: Negative steer = turn left (away from right wall when too close)
-    } 
+    if (mode == MODE_CENTER && leftPresent && rightPresent) {
+      float err = (dL - dR);
+      steer = (int)(KP_CENTER * err);  // ← Use common constant
+    } else if (mode == MODE_LEFT && leftFollow) {
+      float err = (dL - TARGET_LEFT_CM);  // ← Use common constant
+      steer = (int)(KP_SIDE * err);  // ← Use common constant
+    } else if (mode == MODE_RIGHT && rightFollow) {
+      float err = (dR - TARGET_RIGHT_CM);  // ← Use common constant
+      steer = -(int)(KP_SIDE * err);  // ← Use common constant
+    }
   } else {
-    steer = 0; // During ignore period, do not steer
+    steer = 0;
   }
 
-  steer = constrain(steer, -SM_MAX_STEER_PWM, SM_MAX_STEER_PWM);
-  int leftPWM  = base - steer;   // Negative steer reduces left motor (turns left)
-  int rightPWM = base + steer;   // Positive steer increases right motor (turns right)
-
+  steer = constrain(steer, -MAX_STEER_PWM, MAX_STEER_PWM);  // ← Use common constant
+  int leftPWM = base - steer;
+  int rightPWM = base + steer;
 
   #if SM_DEBUG
-    static uint32_t t0=0;
-    if (millis()-t0>150){
-      t0=millis();
-      Serial.print("dL=");Serial.print(dL,1);
-      Serial.print(" dF=");Serial.print(dF,1);
-      Serial.print(" dR=");Serial.print(dR,1);
-      Serial.print(" mode=");Serial.print((int)mode);
-      Serial.print(" base=");Serial.print(base);
-      Serial.print(" steer=");Serial.println(steer);
+    static uint32_t t0 = 0;
+    if (millis() - t0 > 150) {
+      t0 = millis();
+      Serial.print("dL="); Serial.print(dL, 1);
+      Serial.print(" dF="); Serial.print(dF, 1);
+      Serial.print(" dR="); Serial.print(dR, 1);
+      Serial.print(" mode="); Serial.print((int)mode);
+      Serial.print(" base="); Serial.print(base);
+      Serial.print(" steer="); Serial.println(steer);
       delay(500);
     }
   #endif
 
-  sm_MotorDrive(leftPWM, rightPWM);
+  MotorDrive(leftPWM, rightPWM);  // ← Use common function
 }
 
-void small_maze_setup(){
-  sm_MotorInit();
-  sm_EncoderInit(); // *** Initialize encoders ***
+void small_maze_setup() {
+  MotorInit();     // ← Use common function
+  EncoderInit();   // ← Use common function
+  UltrasonicInit(); // ← Use common function
+  irInitOnce();    // ← Use common function
+  
   Serial.println("Small Maze Mode: Initialized");
 
-  pinMode(SM_US_FRONT_TRIG_PIN, OUTPUT); pinMode(SM_US_FRONT_ECHO_PIN, INPUT);
-  pinMode(SM_US_LEFT_TRIG_PIN,  OUTPUT); pinMode(SM_US_LEFT_ECHO_PIN,  INPUT);
-  pinMode(SM_US_RIGHT_TRIG_PIN, OUTPUT); pinMode(SM_US_RIGHT_ECHO_PIN, INPUT);
-
-  // init IR bar for bridge detection
-  sm_wf_irInitOnce();
-
-  // NEW: Initialize startup timing
   sm_startTime = millis();
   sm_startupComplete = false;
 
   pinMode(LED_BUILTIN, OUTPUT);
-  for (int i=0;i<2;i++){ digitalWrite(LED_BUILTIN, HIGH); delay(120);
-                         digitalWrite(LED_BUILTIN, LOW);  delay(120); }
+  for (int i = 0; i < 2; i++) {
+    digitalWrite(LED_BUILTIN, HIGH);
+    delay(120);
+    digitalWrite(LED_BUILTIN, LOW);
+    delay(120);
+  }
 
   #if SM_DEBUG
     Serial.begin(9600);
