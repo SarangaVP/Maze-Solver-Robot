@@ -1783,7 +1783,7 @@ void maze_exploration_step() {
 
     printMazeStatus();
     // You can add logic here to return to start or stop
-    delay(5000);
+    delay(1000);
     return;
   }
   
@@ -2166,8 +2166,8 @@ enum RobotMode {
 };
 
 // SET THIS TO CHOOSE MODE
-// static RobotMode currentMode = MODE_EXPLORATION; 
-static RobotMode currentMode = MODE_SPEED_RUN;  // Change to MODE_SPEED_RUN for speed run
+static RobotMode currentMode = MODE_EXPLORATION; 
+//static RobotMode currentMode = MODE_SPEED_RUN;  // Change to MODE_SPEED_RUN for speed run
 
 void wall_following_setup() {
   if (currentMode == MODE_EXPLORATION) {
