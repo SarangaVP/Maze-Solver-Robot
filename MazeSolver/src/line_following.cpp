@@ -3,7 +3,7 @@
 #include "../include/modes.h"
 
 
-// Motor pins (from main.cpp)
+// Motor pins
 const uint8_t L_RPWM = 5;   // left forward
 const uint8_t L_LPWM = 6;   // left reverse
 const uint8_t R_RPWM = 9;   // right forward
@@ -119,12 +119,9 @@ void line_following_step() {
   int position = calculateLinePosition(sensorData);
   
   // Debug output
-  // Serial.print("Sensors: ");
   for (int i = 7; i >= 0; i--) {
     // Serial.print((sensorData & (1 << i)) ? "1" : "0");
   }
-  // Serial.print(" Position: ");
-  // Serial.print(position);
   
   int error, derivative, powerDifference;
   
@@ -154,13 +151,6 @@ void line_following_step() {
   leftSpeed = constrain(leftSpeed, -MAX_SPEED, MAX_SPEED);
   rightSpeed = constrain(rightSpeed, -MAX_SPEED, MAX_SPEED);
   
-  // Debug output
-  // Serial.print(" Error: ");
-  // Serial.print(error);
-  // Serial.print(" L: ");
-  // Serial.print(leftSpeed);
-  // Serial.print(" R: ");
-  // Serial.println(rightSpeed);
   
   motorDrive(leftSpeed, rightSpeed);
 
@@ -213,8 +203,7 @@ bool checkEndOfLine() {
 }
 
 void line_following_setup() {
-  Serial.begin(9600);  // Faster serial for better debugging
-  // Serial.println("Line Following Test Starting...");
+  Serial.begin(9600); 
   
   motorInit();
   irSensorInit();
@@ -231,7 +220,6 @@ void line_following_setup() {
   }
   
   delay(2000); // Give time to position robot on line
-  // Serial.println("Starting line following...");
 }
 
 /*void loop() {

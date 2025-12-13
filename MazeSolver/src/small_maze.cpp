@@ -194,7 +194,7 @@ sm_SensorReadings sm_getAveragedSensorReadings() {
 }
 
 
-// --- NEW ENCODER-BASED PIVOT FUNCTION ---
+// NEW ENCODER-BASED PIVOT FUNCTION 
 void sm_Pivot90(bool pivotLeft) {
   // sm_MotorStop(); //added
   // delay(100); //added
@@ -364,7 +364,7 @@ void small_maze_step(){
     }
 
     // Replace time-based pivot with encoder-based
-    sm_Pivot90(pivotLeft); // *** ENCODER-BASED PIVOT ***
+    sm_Pivot90(pivotLeft); //
 
     sm_MotorDrive(80, 80);
     delay(SM_NUDGE_MS);
@@ -399,23 +399,20 @@ void small_maze_step(){
   
   if (shouldSteer) {
     if (mode == SM_MODE_CENTER && leftPresent && rightPresent){
-      // Both walls present - center between them
       float err = (dL - dR);  // Positive = closer to right, negative = closer to left
       steer = (int)(SM_KP_CENTER * err);
       
     } else if (mode == SM_MODE_LEFT && leftFollow){
-      // Left wall following - maintain target distance
       // float err = (dL - SM_TARGET_LEFT_CM);  // Positive = too far, negative = too close
       // steer = -(int)(SM_KP_SIDE * err);      // Negative steer = turn left toward wall
       float err = (dL - SM_TARGET_LEFT_CM);  // Positive = too far from left wall
-      steer = (int)(SM_KP_SIDE * err);       // ✅ FIXED: Positive steer = turn right 
+      steer = (int)(SM_KP_SIDE * err);       // FIXED: Positive steer = turn right 
       
-    } else if (mode == SM_MODE_RIGHT && rightFollow){
-      // Right wall following - maintain target distance  
+    } else if (mode == SM_MODE_RIGHT && rightFollow){ 
       // float err = (SM_TARGET_RIGHT_CM - dR); // Positive = too far, negative = too close
       // steer = (int)(SM_KP_SIDE * err);       // Positive steer = turn right toward wall  
-      float err = (dR - SM_TARGET_RIGHT_CM);  // ✅ FIXED: Positive = too far from right wall
-      steer = -(int)(SM_KP_SIDE * err);       // ✅ FIXED: Negative steer = turn left (away from right wall when too close)
+      float err = (dR - SM_TARGET_RIGHT_CM);  // FIXED: Positive = too far from right wall
+      steer = -(int)(SM_KP_SIDE * err);       // FIXED: Negative steer = turn left (away from right wall when too close)
     } 
   } else {
     steer = 0; // During ignore period, do not steer
