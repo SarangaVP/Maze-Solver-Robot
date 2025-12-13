@@ -321,7 +321,7 @@ void maze_exploration_step() {
   scanAndMapWalls();
 
   // Check for white tile
-  if (!whiteGoalFound) {
+  if (!whiteGoalFound && !(currentPos.x == 0 && currentPos.y == 0)) {
     static uint8_t whiteHitCount = 0;
     const uint8_t WHITE_REQUIRED = 1;
     
