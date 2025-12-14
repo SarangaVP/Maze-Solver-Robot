@@ -74,9 +74,9 @@ const uint8_t SM_L_EN = 7;     // both boards' L_EN lines
 const uint8_t SM_R_EN = 8;     // both boards' R_EN lines
 
 // Tuning
-const int   SM_BASE_PWM         = 70;   // nominal forward speed  //70
-const int   SM_BASE_PWM_MIN     = 55;    // min speed when slowing //55
-const float SM_KP_SIDE          = 2.0f;  // gain when following single wall (prev = 7.0)/2
+const int   SM_BASE_PWM         = 60;   // nominal forward speed  //70
+const int   SM_BASE_PWM_MIN     = 45;    // min speed when slowing //55
+const float SM_KP_SIDE          = 0.75f;  // gain when following single wall (prev = 7.0)/2
 const float SM_KP_CENTER        = 6.0f;  // gain when centering (dR - dL)
 const int   SM_MAX_STEER_PWM    = 50;    // steering clamp
 const float SM_TARGET_LEFT_CM   = 6.3f; // desired gap when left-only 6.3
@@ -148,7 +148,7 @@ float sm_usPulseCM(uint8_t trig, uint8_t echo){
   digitalWrite(trig, LOW); delayMicroseconds(2);
   digitalWrite(trig, HIGH); delayMicroseconds(10);
   digitalWrite(trig, LOW);
-  unsigned long dur = pulseIn(echo, HIGH, 30000UL);
+  unsigned long dur = pulseIn(echo, HIGH, 15000UL);
   if (dur == 0) return 400.0f;
   return dur / 58.2f;
 }
@@ -168,8 +168,10 @@ sm_FollowMode sm_decideMode(float dL, float dR){
   bool rightFollow  = dR < SM_WALL_FOLLOW_CM;    // 25.0cm - wider detection for following
   
   if (leftPresent && rightPresent) return SM_MODE_CENTER;  // Both walls close
-  if (leftFollow)  return SM_MODE_LEFT;   // Follow left wall (even if far)
-  if (rightFollow) return SM_MODE_RIGHT;  // Follow right wall (even if far)
+  // if (leftFollow)  return SM_MODE_LEFT;   // Follow left wall (even if far)
+  // if (rightFollow) return SM_MODE_RIGHT;  // Follow right wall (even if far)
+  if (leftPresent && !rightPresent) return SM_MODE_LEFT;   // Follow left wall
+  if (rightPresent && !leftPresent) return SM_MODE_RIGHT;  // Follow right wall999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999
   return SM_MODE_CENTER; // No walls - go straight
 }
 
@@ -266,7 +268,7 @@ void small_maze_step(){
       uint8_t s = sm_wf_readIRSensors();
       uint8_t totalwhite = 0;
       for (int i = 0; i < 8; i++) totalwhite += ((s >> i) & 0x01);
-      bool mixed = (totalwhite >= 1 && totalwhite <= 8);
+      bool mixed = (totalwhite >= 4 && totalwhite <= 8);
       const uint8_t REQUIRED = 3;
       if (mixed) { if (hit < REQUIRED) hit++; } else { hit = 0; }
 
@@ -341,15 +343,24 @@ void small_maze_step(){
 
   // Front obstacle handling (when front is blocked)
   if (dF < SM_FRONT_STOP_CM){
+    sm_MotorStop();  // ADD THIS: Stop first!
+    delay(150);       // Brief settle time
+    
+    // Re-read sensors after stopping
+    dL = sm_usReadCM(SM_US_LEFT_TRIG_PIN,  SM_US_LEFT_ECHO_PIN);
+    dR = sm_usReadCM(SM_US_RIGHT_TRIG_PIN, SM_US_RIGHT_ECHO_PIN);
     // DEAD-END: nothing open → back up to create space
     if (!rightOpen && !leftOpen) {
       sm_MotorDrive(SM_BACKUP_PWM, SM_BACKUP_PWM);
       delay(220);
-      // Time-based U-turn pivot (can be made encoder-based if needed)
+      //Time-based U-turn pivot (can be made encoder-based if needed)
       sm_MotorDrive(80, -80); 
       delay(960);
       sm_MotorDrive(80, 80);
       delay(40);
+      // sm_Pivot90(false); // First 90° right turn
+      // delay(50);         // Brief pause between turns
+      // sm_Pivot90(false); // Second 90° right turn (total = 180°)
       return;
     }
 
@@ -395,28 +406,48 @@ void small_maze_step(){
 
   int steer = 0;
   // new
-  bool shouldSteer = (millis() >= sm_ignoreTurnUntil);
+  // bool shouldSteer = (millis() >= sm_ignoreTurnUntil);
   
-  if (shouldSteer) {
-    if (mode == SM_MODE_CENTER && leftPresent && rightPresent){
+  // if (shouldSteer) {
+  //   if (mode == SM_MODE_CENTER && leftPresent && rightPresent){
+  //     float err = (dL - dR);  // Positive = closer to right, negative = closer to left
+  //     steer = (int)(SM_KP_CENTER * err);
+      
+  //   } else if (mode == SM_MODE_LEFT && leftFollow){
+  //     // float err = (dL - SM_TARGET_LEFT_CM);  // Positive = too far, negative = too close
+  //     // steer = -(int)(SM_KP_SIDE * err);      // Negative steer = turn left toward wall
+  //     float err = (dL - SM_TARGET_LEFT_CM);  // Positive = too far from left wall
+  //     steer = (int)(SM_KP_SIDE * err);       // FIXED: Positive steer = turn right 
+      
+  //   } else if (mode == SM_MODE_RIGHT && rightFollow){ 
+  //     // float err = (SM_TARGET_RIGHT_CM - dR); // Positive = too far, negative = too close
+  //     // steer = (int)(SM_KP_SIDE * err);       // Positive steer = turn right toward wall  
+  //     float err = (dR - SM_TARGET_RIGHT_CM);  // FIXED: Positive = too far from right wall
+  //     steer = -(int)(SM_KP_SIDE * err);       // FIXED: Negative steer = turn left (away from right wall when too close)
+  //   } 
+  // } else {
+  //   steer = 0; // During ignore period, do not steer
+  // }
+
+  if (mode == SM_MODE_CENTER && leftPresent && rightPresent){
       float err = (dL - dR);  // Positive = closer to right, negative = closer to left
       steer = (int)(SM_KP_CENTER * err);
+      Serial.print("Center Mode. dL="); Serial.print(dL); Serial.print(" dR="); Serial.print(dR); Serial.print(" err="); Serial.print(err); Serial.print(" steer="); Serial.println(steer);
       
     } else if (mode == SM_MODE_LEFT && leftFollow){
       // float err = (dL - SM_TARGET_LEFT_CM);  // Positive = too far, negative = too close
       // steer = -(int)(SM_KP_SIDE * err);      // Negative steer = turn left toward wall
       float err = (dL - SM_TARGET_LEFT_CM);  // Positive = too far from left wall
       steer = (int)(SM_KP_SIDE * err);       // FIXED: Positive steer = turn right 
+      Serial.print("Left Follow Mode. dL="); Serial.print(dL); Serial.print(" err="); Serial.print(err); Serial.print(" steer="); Serial.println(steer);
       
     } else if (mode == SM_MODE_RIGHT && rightFollow){ 
       // float err = (SM_TARGET_RIGHT_CM - dR); // Positive = too far, negative = too close
       // steer = (int)(SM_KP_SIDE * err);       // Positive steer = turn right toward wall  
       float err = (dR - SM_TARGET_RIGHT_CM);  // FIXED: Positive = too far from right wall
       steer = -(int)(SM_KP_SIDE * err);       // FIXED: Negative steer = turn left (away from right wall when too close)
+      Serial.print("Right Follow Mode. dR="); Serial.print(dR); Serial.print(" err="); Serial.print(err); Serial.print(" steer="); Serial.println(steer);
     } 
-  } else {
-    steer = 0; // During ignore period, do not steer
-  }
 
   steer = constrain(steer, -SM_MAX_STEER_PWM, SM_MAX_STEER_PWM);
   int leftPWM  = base - steer;   // Negative steer reduces left motor (turns left)
