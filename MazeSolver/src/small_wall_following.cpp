@@ -499,6 +499,9 @@ const uint16_t PIVOT_MS       = 480;   // spin time after backup (Original time-
 const uint16_t NUDGE_MS       = 80;   // forward settle after pivot 100
 const int   PIVOT_PWM         = 80;    // pivot speed (±)
 
+static float sm_lastSideErr = 0;
+const float SM_KD_SIDE = 1.2f;   // start 0.6 to 2.0
+
 // --- NEW ENCODER CONSTANT ---
 // *** REPLACE 300 WITH YOUR CALIBRATED VALUE ***
 const long ENCODER_COUNTS_PER_90_DEG_LEFT = 265;   // For left turns  270
@@ -557,7 +560,7 @@ float usPulseCM(uint8_t trig, uint8_t echo){
   digitalWrite(trig, LOW); delayMicroseconds(2);
   digitalWrite(trig, HIGH); delayMicroseconds(10);
   digitalWrite(trig, LOW);
-  unsigned long dur = pulseIn(echo, HIGH, 30000UL);
+  unsigned long dur = pulseIn(echo, HIGH, 10000UL);
   if (dur == 0) return 400.0f;
   return dur / 58.2f;
 }
@@ -814,13 +817,21 @@ void small_wall_following_step(){
       
     } else if (mode == MODE_LEFT && leftFollow){
       // Left wall following - maintain target distance
-      float err = (dL - TARGET_LEFT_CM);  // Positive = too far from left wall
-      steer = (int)(KP_SIDE * err);       // ✅ FIXED: Positive steer = turn right (away from left wall when too close)
+      float err = (dL - TARGET_LEFT_CM);
+      float derr = err - sm_lastSideErr;
+      sm_lastSideErr = err;
+
+      steer = (int)(KP_SIDE*err + SM_KD_SIDE*derr);
+
       
     } else if (mode == MODE_RIGHT && rightFollow){
       // Right wall following - maintain target distance  
-      float err = (dR - TARGET_RIGHT_CM);  // ✅ FIXED: Positive = too far from right wall
-        steer = -(int)(KP_SIDE * err);       // ✅ FIXED: Negative steer = turn left (away from right wall when too close)
+      float err = (dR - TARGET_RIGHT_CM);
+      float derr = err - sm_lastSideErr;
+      sm_lastSideErr = err;
+
+      steer = -(int)(KP_SIDE*err + SM_KD_SIDE*derr);
+
   } else {
     steer = 0; // During ignore period, do not steer
   }
