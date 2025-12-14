@@ -165,6 +165,12 @@ void line_following_step() {
 
   if (lostCnt >= 10) {
     extern volatile bool g_requestWallMode;
+    motorStop();
+    delay(500);              // Brief pause
+    motorDrive(80, 80);      // Forward push
+    delay(800);              // Push duration (adjust as needed)
+    // motorStop();
+    // delay(100);              // Brief pause
     g_requestWallMode = true;                 // ask main to switch to WALL
     lostCnt = 0;                              // reset for next time
     motorStop();}
