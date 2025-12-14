@@ -634,9 +634,9 @@ Direction chooseNextDirectionPriorityRFL() {
   return frontDir;
 }
 
-bool reachedGoal() {
-  return (currentPos.x == GOAL_X && currentPos.y == GOAL_Y);
-}
+// bool reachedGoal() {
+//   return (currentPos.x == GOAL_X && currentPos.y == GOAL_Y);
+// }
 
 bool allCellsVisited() {
   for (int x = 0; x < MAZE_SIZE; x++) {
