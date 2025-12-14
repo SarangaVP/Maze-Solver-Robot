@@ -516,7 +516,7 @@ const float OPEN_CHECK_CM = WALL_PRESENT_CM;
 const uint16_t LOOP_DT_MS    = 30;
 
 static unsigned long ignoreTurnUntil = 0;
-const unsigned long TURN_IGNORE_MS = 300;  // 300 ms after a turn
+const unsigned long TURN_IGNORE_MS = 100;  // 300 ms after a turn
 
 
 static unsigned long startTime = 0;
@@ -678,7 +678,7 @@ void small_wall_following_step(){
       uint8_t s = wf_readIRSensors();
       uint8_t totalwhite = 0;
       for (int i = 0; i < 8; i++) totalwhite += ((s >> i) & 0x01);
-      bool mixed = (totalwhite >= 1 && totalwhite <= 8);
+      bool mixed = (totalwhite >= 4 && totalwhite <= 8);
       const uint8_t REQUIRED = 3;
       if (mixed) { if (hit < REQUIRED) hit++; } else { hit = 0; }
 
