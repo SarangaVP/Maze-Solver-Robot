@@ -11,7 +11,7 @@
 // ==================== MAZE CONFIGURATION ====================
 #define MAZE_SIZE 9
 #define CELL_SIZE_CM 25.0f
-#define ENCODER_COUNTS_PER_CELL 525  // Encoder counts for 25cm / 530
+#define ENCODER_COUNTS_PER_CELL 525  // Encoder counts for 25cm / 530 525
 
 // Goal can be center (4,4) or custom position
 #define GOAL_X 2
@@ -92,8 +92,8 @@ void resetEncoders() {
 const uint8_t L_RPWM = 5, L_LPWM = 6, R_RPWM = 9, R_LPWM = 10;
 const uint8_t L_EN = 7, R_EN = 8;
 // All tuning constants from original code
-const int   BASE_PWM         = 70;   // nominal forward speed
-const int   BASE_PWM_MIN     = 55;   // min speed when slowing
+const int   BASE_PWM         = 70;   // nominal forward speed 70
+const int   BASE_PWM_MIN     = 55;   // min speed when slowing 55
 const float KP_SIDE          = 2.0f; // gain when following single wall 2
 const float KP_CENTER        = 6.0f; // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;   // steering clamp
@@ -267,6 +267,11 @@ void moveForwardOneCell() {
   unsigned long lastSensorRead = 0;
   const unsigned long SENSOR_INTERVAL = 1; 
   const unsigned long CORRECT_INTERVAL = 2;
+
+  // FIX: Pre-read sensors to stabilize
+  usReadCM(US_LEFT_TRIG_PIN, US_LEFT_ECHO_PIN);
+  usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+  delay(10);  // Small stabilization delay
   
   while (true) {
     long cL = labs(getLeftEncoderCount());
@@ -285,6 +290,11 @@ void moveForwardOneCell() {
       // Quick sensor read (single sample for speed)
       float dL = usReadCM(US_LEFT_TRIG_PIN, US_LEFT_ECHO_PIN);
       float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+
+      // ADD THIS: Print sensor values
+      Serial.print("L: "); Serial.print(dL, 1);
+      Serial.print(" R: "); Serial.print(dR, 1);
+      Serial.println();
       
       bool leftWall = (dL < WALL_PRESENT_CM);
       bool rightWall = (dR < WALL_PRESENT_CM);
@@ -889,8 +899,16 @@ void moveForwardOneCellFast() {
   resetEncoders();
   
   const int SPEED_RUN_PWM = 70;  // Faster speed for speed run
-  const unsigned long CORRECT_INTERVAL = 5;
-  unsigned long lastSensorRead = 0;
+  const unsigned long CORRECT_INTERVAL = 2;
+  // unsigned long lastSensorRead = 0;
+
+   // FIX: Initialize lastSensorRead to current time to prevent immediate correction
+  unsigned long lastSensorRead = millis();
+  
+  // FIX: Take initial sensor reading before starting movement
+  float initialL = usReadCM(US_LEFT_TRIG_PIN, US_LEFT_ECHO_PIN);
+  float initialR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+
   
   while (true) {
     long cL = labs(getLeftEncoderCount());
@@ -905,6 +923,12 @@ void moveForwardOneCellFast() {
       
       float dL = usReadCM(US_LEFT_TRIG_PIN, US_LEFT_ECHO_PIN);
       float dR = usReadCM(US_RIGHT_TRIG_PIN, US_RIGHT_ECHO_PIN);
+
+      // ADD THIS: Print sensor values
+      Serial.print("L: "); Serial.print(dL, 1);
+      Serial.print(" R: "); Serial.print(dR, 1);
+      Serial.println();
+  
       
       bool leftWall = (dL < WALL_PRESENT_CM);
       bool rightWall = (dR < WALL_PRESENT_CM);
@@ -1043,30 +1067,91 @@ void speed_run_setup() {
   
   Serial.println("GO! GO! GO!\n");
   speedRunMode = true;
+
+  resetEncoders();
 }
 
 // ==================== MODE SELECTION ====================
+// enum RobotMode {
+//   MODE_EXPLORATION,
+//   MODE_SPEED_RUN
+// };
+
+// // SET THIS TO CHOOSE MODE
+// static RobotMode currentMode = MODE_EXPLORATION; 
+// //static RobotMode currentMode = MODE_SPEED_RUN;
+
+// void wall_following_setup() {
+//   if (currentMode == MODE_EXPLORATION) {
+//     maze_exploration_setup();
+//   } else if (currentMode == MODE_SPEED_RUN) {
+//     speed_run_setup();
+//   }
+// }
+
+// void wall_following_step() {
+//   if (currentMode == MODE_EXPLORATION) {
+//     maze_exploration_step();
+//   } else if (currentMode == MODE_SPEED_RUN) {
+//     speed_run_step();
+//   }
+// }
+
+
+// ...existing code...
+
+// ==================== MODE SELECTION ====================
+#define MODE_SELECT_PIN 50
 enum RobotMode {
   MODE_EXPLORATION,
   MODE_SPEED_RUN
 };
 
-// SET THIS TO CHOOSE MODE
-static RobotMode currentMode = MODE_EXPLORATION; 
-// static RobotMode currentMode = MODE_SPEED_RUN;
+// Read mode from digital pin instead of hardcoded variable
+RobotMode readCurrentMode() {
+  int pinState = digitalRead(MODE_SELECT_PIN);
+  return (pinState == HIGH) ? MODE_EXPLORATION : MODE_SPEED_RUN;
+}
 
 void wall_following_setup() {
+  // Initialize mode selection pin
+  pinMode(MODE_SELECT_PIN, INPUT_PULLUP);
+  
+  // Read mode from pin
+  RobotMode currentMode = readCurrentMode();
+  
+  // Visual feedback for selected mode
+  pinMode(LED_BUILTIN, OUTPUT);
   if (currentMode == MODE_EXPLORATION) {
+    Serial.println("=== EXPLORATION MODE SELECTED ===");
+    // 3 short blinks for exploration
+    for (int i = 0; i < 3; i++) {
+      digitalWrite(LED_BUILTIN, HIGH);
+      delay(200);
+      digitalWrite(LED_BUILTIN, LOW);
+      delay(200);
+    }
     maze_exploration_setup();
-  } else if (currentMode == MODE_SPEED_RUN) {
+  } else {
+    Serial.println("=== SPEED RUN MODE SELECTED ===");
+    // 3 long blinks for speed run
+    for (int i = 0; i < 3; i++) {
+      digitalWrite(LED_BUILTIN, HIGH);
+      delay(500);
+      digitalWrite(LED_BUILTIN, LOW);
+      delay(500);
+    }
     speed_run_setup();
   }
 }
 
 void wall_following_step() {
+  // Read mode from pin on every step (allows real-time switching if needed)
+  RobotMode currentMode = readCurrentMode();
+  
   if (currentMode == MODE_EXPLORATION) {
     maze_exploration_step();
-  } else if (currentMode == MODE_SPEED_RUN) {
+  } else {
     speed_run_step();
   }
 }
