@@ -174,8 +174,8 @@ void line_following_step() {
   }
 
   if (lostCnt >= 10) {
-    extern volatile bool g_requestWallMode;
-    g_requestWallMode = true;                 // ask main to switch to WALL
+    extern volatile bool g_requestMapMode;;
+    g_requestMapMode = true;                 // ask main to switch to WALL
     lostCnt = 0;                              // reset for next time
     motorStop();}
 }}
