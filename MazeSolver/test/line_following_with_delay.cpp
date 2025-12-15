@@ -130,7 +130,7 @@ void line_following_step() {
   
   if (position == 1000) {
     // No line detected - use last known position
-    error = (lastPosition > 0) ? 35 : -35;
+    error = (lastPosition > 0) ? -35 : 35;
   } else {
     error = position;
     lastPosition = position;
