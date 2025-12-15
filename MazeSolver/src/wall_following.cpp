@@ -94,14 +94,14 @@ const uint8_t L_EN = 7, R_EN = 8;
 // All tuning constants from original code
 const int   BASE_PWM         = 70;   // nominal forward speed 70
 const int   BASE_PWM_MIN     = 55;   // min speed when slowing 55
-const float KP_SIDE          = 2.0f; // gain when following single wall 2
+const float KP_SIDE          = 1.5f; // gain when following single wall 2
 const float KP_CENTER        = 6.0f; // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;   // steering clamp
 const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only
 const float TARGET_RIGHT_CM  = 6.3f; // desired gap when right-only
 const float FRONT_STOP_CM    = 7.0f; // pivot if closer than this
 const float FRONT_SLOW_CM    = 25.0f; // start slowing before stop
-const float WALL_PRESENT_CM  = 15.0f; // consider a wall "present" if < this
+const float WALL_PRESENT_CM  = 13.0f; // consider a wall "present" if < this
 const int   BACKUP_PWM       = -70;  // reverse speed
 const uint16_t BACKUP_MS     = 960;  // reverse time
 const int   PIVOT_PWM        = 80;   // pivot speed (±)
@@ -148,7 +148,7 @@ float usReadCM(uint8_t trig, uint8_t echo) {
   digitalWrite(trig, LOW); delayMicroseconds(2);
   digitalWrite(trig, HIGH); delayMicroseconds(10);
   digitalWrite(trig, LOW);
-  unsigned long dur = pulseIn(echo, HIGH, 30000UL);
+  unsigned long dur = pulseIn(echo, HIGH, 15000UL);  //30000
   // if (dur == 0) return 400.0f;
   if (dur == 0) return 1.0f;
   return dur / 58.2f;
@@ -1101,29 +1101,95 @@ void speed_run_setup() {
 // ...existing code...
 
 // ==================== MODE SELECTION ====================
-#define MODE_SELECT_PIN 50
+// #define MODE_SELECT_PIN 50
+// enum RobotMode {
+//   MODE_EXPLORATION,
+//   MODE_SPEED_RUN
+// };
+
+// // Read mode from digital pin instead of hardcoded variable
+// RobotMode readCurrentMode() {
+//   int pinState = digitalRead(MODE_SELECT_PIN);
+//   return (pinState == HIGH) ? MODE_EXPLORATION : MODE_SPEED_RUN;
+// }
+
+// void wall_following_setup() {
+//   // Initialize mode selection pin
+//   pinMode(MODE_SELECT_PIN, INPUT_PULLUP);
+  
+//   // Read mode from pin
+//   RobotMode currentMode = readCurrentMode();
+  
+//   // Visual feedback for selected mode
+//   pinMode(LED_BUILTIN, OUTPUT);
+//   if (currentMode == MODE_EXPLORATION) {
+//     Serial.println("=== EXPLORATION MODE SELECTED ===");
+//     // 3 short blinks for exploration
+//     for (int i = 0; i < 3; i++) {
+//       digitalWrite(LED_BUILTIN, HIGH);
+//       delay(200);
+//       digitalWrite(LED_BUILTIN, LOW);
+//       delay(200);
+//     }
+//     maze_exploration_setup();
+//   } else {
+//     Serial.println("=== SPEED RUN MODE SELECTED ===");
+//     // 3 long blinks for speed run
+//     for (int i = 0; i < 3; i++) {
+//       digitalWrite(LED_BUILTIN, HIGH);
+//       delay(500);
+//       digitalWrite(LED_BUILTIN, LOW);
+//       delay(500);
+//     }
+//     speed_run_setup();
+//   }
+// }
+
+// void wall_following_step() {
+//   // Read mode from pin on every step (allows real-time switching if needed)
+//   RobotMode currentMode = readCurrentMode();
+  
+//   if (currentMode == MODE_EXPLORATION) {
+//     maze_exploration_step();
+//   } else {
+//     speed_run_step();
+//   }
+// }
+
+// ...existing code...
+
+//==================== MODE SELECTION ====================
+#define MODE_EXPLORATION_PIN 51
+#define MODE_SPEED_RUN_PIN 52
+
 enum RobotMode {
   MODE_EXPLORATION,
   MODE_SPEED_RUN
 };
 
-// Read mode from digital pin instead of hardcoded variable
+// Read mode from digital pins
 RobotMode readCurrentMode() {
-  int pinState = digitalRead(MODE_SELECT_PIN);
-  return (pinState == HIGH) ? MODE_EXPLORATION : MODE_SPEED_RUN;
+  if (digitalRead(MODE_EXPLORATION_PIN) == HIGH) {
+    return MODE_EXPLORATION;
+  } else if (digitalRead(MODE_SPEED_RUN_PIN) == LOW) {
+    return MODE_SPEED_RUN;
+  }
+  // Default to exploration if neither pressed
+  return MODE_EXPLORATION;
 }
 
 void wall_following_setup() {
-  // Initialize mode selection pin
-  pinMode(MODE_SELECT_PIN, INPUT_PULLUP);
+  // Initialize mode selection pins
+  pinMode(MODE_EXPLORATION_PIN, INPUT_PULLUP);
+  pinMode(MODE_SPEED_RUN_PIN, INPUT_PULLUP);
   
-  // Read mode from pin
+  // Read mode from pins
   RobotMode currentMode = readCurrentMode();
   
   // Visual feedback for selected mode
   pinMode(LED_BUILTIN, OUTPUT);
   if (currentMode == MODE_EXPLORATION) {
-    Serial.println("=== EXPLORATION MODE SELECTED ===");
+    Serial.println("=== EXPLORATION MODE SELECTED (Pin 51) ===");
     // 3 short blinks for exploration
     for (int i = 0; i < 3; i++) {
       digitalWrite(LED_BUILTIN, HIGH);
@@ -1133,7 +1199,7 @@ void wall_following_setup() {
     }
     maze_exploration_setup();
   } else {
-    Serial.println("=== SPEED RUN MODE SELECTED ===");
+    Serial.println("=== SPEED RUN MODE SELECTED (Pin 52) ===");
     // 3 long blinks for speed run
     for (int i = 0; i < 3; i++) {
       digitalWrite(LED_BUILTIN, HIGH);
@@ -1146,7 +1212,7 @@ void wall_following_setup() {
 }
 
 void wall_following_step() {
-  // Read mode from pin on every step (allows real-time switching if needed)
+  // Read mode from pins on every step
   RobotMode currentMode = readCurrentMode();
   
   if (currentMode == MODE_EXPLORATION) {
