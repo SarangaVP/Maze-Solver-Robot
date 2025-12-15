@@ -5,11 +5,12 @@
 // Handoff flags 
 volatile bool g_requestLineMode = false;
 volatile bool g_requestWallMode = false;
+volatile bool g_requestSmallMazeMode = false;
 
 // Mode select pin
-constexpr uint8_t MODE_PIN = 31;   // HIGH -> line follow, LOW -> wall follow
+constexpr uint8_t MODE_PIN = 31;
 
-enum class Mode { LINE, WALL };
+enum class Mode { LINE, WALL, SMALL_MAZE };
 Mode currentMode;
 Mode lastMode;
 
@@ -25,25 +26,32 @@ void switchTo(Mode m) {
   if (m == Mode::LINE) {
     line_following_setup();
     Serial.println(F("[MODE] Line Following"));
-  } else {
+  } else if (m == Mode::WALL) {
     wall_following_setup();
     Serial.println(F("[MODE] Wall Following"));
+  } else if (m == Mode::SMALL_MAZE) {
+    small_maze_setup();
+    Serial.println(F("[MODE] Small Maze"));
   }
   currentMode = m;
 }
 
 void setup() {
-  Serial.begin(115200);
+  Serial.begin(9600);
 
   pinMode(MODE_PIN, INPUT_PULLUP); 
 
-  currentMode = readModePin();
+  // Force SMALL_MAZE mode at startup
+  currentMode = Mode::SMALL_MAZE;
   lastMode    = currentMode;
   switchTo(currentMode);
+
+  Serial.println(F("*** FORCED TO SMALL MAZE MODE ***"));
 }
 
 void loop() {
-  // live mode switch with debounce
+  //DISABLED: Pin 31 mode switching 
+  /*
   if (millis() - lastCheck > debounceMs) {
     lastCheck = millis();
     Mode m = readModePin();
@@ -52,21 +60,29 @@ void loop() {
       lastMode = m;
     }
   }
+  */
 
-  //AUTO handoff takes priority over pin mode9
+  //Auto handoff (mode switching)
   if (g_requestLineMode && currentMode != Mode::LINE) {
     g_requestLineMode = false;
     switchTo(Mode::LINE);
+    Serial.println(F("→ Auto-switched to LINE mode"));
   } else if (g_requestWallMode && currentMode != Mode::WALL) {
     g_requestWallMode = false;
     switchTo(Mode::WALL);
+    Serial.println(F("→ Auto-switched to WALL mode"));
+  } else if (g_requestSmallMazeMode && currentMode != Mode::SMALL_MAZE) {
+    g_requestSmallMazeMode = false;
+    switchTo(Mode::SMALL_MAZE);
+    Serial.println(F("→ Auto-switched to SMALL_MAZE mode"));
   }
 
-  // run one step of the active controller
+  // Run one step of the active controller
   if (currentMode == Mode::LINE) {
     line_following_step();
-  } else {
+  } else if (currentMode == Mode::WALL) {
     wall_following_step();
+  } else if (currentMode == Mode::SMALL_MAZE) {
+    small_maze_step();
   }
 }
-

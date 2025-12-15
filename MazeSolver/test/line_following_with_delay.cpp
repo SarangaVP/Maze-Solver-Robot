@@ -123,14 +123,13 @@ void line_following_step() {
   for (int i = 7; i >= 0; i--) {
     // Serial.print((sensorData & (1 << i)) ? "1" : "0");
   }
-  // Serial.print(" Position: ");
-  // Serial.print(position);
+  
   
   int error, derivative, powerDifference;
   
   if (position == 1000) {
     // No line detected - use last known position
-    error = (lastPosition > 0) ? 35 : -35;
+    error = -35;
   } else {
     error = position;
     lastPosition = position;
@@ -154,13 +153,6 @@ void line_following_step() {
   leftSpeed = constrain(leftSpeed, -MAX_SPEED, MAX_SPEED);
   rightSpeed = constrain(rightSpeed, -MAX_SPEED, MAX_SPEED);
   
-  // Debug output
-  // Serial.print(" Error: ");
-  // Serial.print(error);
-  // Serial.print(" L: ");
-  // Serial.print(leftSpeed);
-  // Serial.print(" R: ");
-  // Serial.println(rightSpeed);
   
   motorDrive(leftSpeed, rightSpeed);
 

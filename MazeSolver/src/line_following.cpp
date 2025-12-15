@@ -3,7 +3,7 @@
 #include "../include/modes.h"
 
 
-// Motor pins (from main.cpp)
+// Motor pins
 const uint8_t L_RPWM = 5;   // left forward
 const uint8_t L_LPWM = 6;   // left reverse
 const uint8_t R_RPWM = 9;   // right forward
@@ -119,18 +119,16 @@ void line_following_step() {
   int position = calculateLinePosition(sensorData);
   
   // Debug output
-  // Serial.print("Sensors: ");
   for (int i = 7; i >= 0; i--) {
     // Serial.print((sensorData & (1 << i)) ? "1" : "0");
   }
-  // Serial.print(" Position: ");
-  // Serial.print(position);
   
   int error, derivative, powerDifference;
   
   if (position == 1000) {
     // No line detected - use last known position
-    error = (lastPosition > 0) ? 35 : -35;
+    // error = (lastPosition > 0) ? -35 : 35;
+    error = -35;  // More aggressive turn when line lost
   } else {
     error = position;
     lastPosition = position;
@@ -154,13 +152,6 @@ void line_following_step() {
   leftSpeed = constrain(leftSpeed, -MAX_SPEED, MAX_SPEED);
   rightSpeed = constrain(rightSpeed, -MAX_SPEED, MAX_SPEED);
   
-  // Debug output
-  // Serial.print(" Error: ");
-  // Serial.print(error);
-  // Serial.print(" L: ");
-  // Serial.print(leftSpeed);
-  // Serial.print(" R: ");
-  // Serial.println(rightSpeed);
   
   motorDrive(leftSpeed, rightSpeed);
 
@@ -175,6 +166,12 @@ void line_following_step() {
 
   if (lostCnt >= 10) {
     extern volatile bool g_requestWallMode;
+    motorStop();
+    delay(500);              // Brief pause
+    motorDrive(80, 80);      // Forward push
+    delay(800);              // Push duration (adjust as needed)
+    // motorStop();
+    // delay(100);              // Brief pause
     g_requestWallMode = true;                 // ask main to switch to WALL
     lostCnt = 0;                              // reset for next time
     motorStop();}
@@ -213,8 +210,7 @@ bool checkEndOfLine() {
 }
 
 void line_following_setup() {
-  Serial.begin(115200);  // Faster serial for better debugging
-  // Serial.println("Line Following Test Starting...");
+  Serial.begin(9600); 
   
   motorInit();
   irSensorInit();
@@ -231,7 +227,6 @@ void line_following_setup() {
   }
   
   delay(2000); // Give time to position robot on line
-  // Serial.println("Starting line following...");
 }
 
 /*void loop() {
