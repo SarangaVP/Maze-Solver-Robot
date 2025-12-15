@@ -94,7 +94,7 @@ const uint8_t L_EN = 7, R_EN = 8;
 // All tuning constants from original code
 const int   BASE_PWM         = 70;   // nominal forward speed 70
 const int   BASE_PWM_MIN     = 55;   // min speed when slowing 55
-const float KP_SIDE          = 1.0f; // gain when following single wall 2
+const float KP_SIDE          = 1.5f; // gain when following single wall 2
 const float KP_CENTER        = 6.0f; // gain when centering (dR - dL)
 const int   MAX_STEER_PWM    = 50;   // steering clamp
 const float TARGET_LEFT_CM   = 6.3f; // desired gap when left-only
